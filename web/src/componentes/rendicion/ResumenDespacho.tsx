@@ -83,7 +83,7 @@ export default function ResumenDespacho({ alAbrir, alCrear }: { alAbrir: (id: nu
       )}
       {datos && datos.filas.length === 0 && <Typography variant="body2" color="text.secondary">Nadie ha registrado su rendición de esta semana.</Typography>}
       {datos && datos.filas.length > 0 && (ancha ? (
-        <Box component="table" sx={{ width: '100%', borderCollapse: 'collapse', bgcolor: 'background.paper', fontSize: 13.5, '& td, & th': { borderBottom: '1px solid', borderColor: 'divider', px: 1, py: 0.75, textAlign: 'right' }, '& th': { fontWeight: 600, color: 'text.secondary', bgcolor: PALETA.superficieTenue }, '& td:first-of-type, & th:first-of-type': { textAlign: 'left' } }}>
+        <Box component="table" sx={{ width: '100%', borderCollapse: 'collapse', bgcolor: 'background.paper', fontSize: 14, '& td, & th': { borderBottom: '1px solid', borderColor: 'divider', px: 1, py: 0.75, textAlign: 'right' }, '& th': { fontWeight: 600, color: 'text.secondary', bgcolor: PALETA.superficieTenue }, '& td:first-of-type, & th:first-of-type': { textAlign: 'left' } }}>
           <thead><tr><th>Comisionado</th><th>Estado</th>{columnas.map(([k, t]) => <th key={k}>{t}</th>)}</tr></thead>
           <tbody>
             {datos.filas.map((f) => (

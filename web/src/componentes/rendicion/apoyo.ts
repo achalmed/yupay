@@ -37,8 +37,11 @@ export async function textoDeMensaje(mid: number | string): Promise<string> {
 /** Copia un texto plano al portapapeles; sin portapapeles moderno (sin HTTPS), a la antigua. */
 export async function copiarTexto(texto: string): Promise<void> {
   if (typeof navigator.clipboard?.writeText === 'function' && window.isSecureContext) {
-    await navigator.clipboard.writeText(texto)
-    return
+    // Si el navegador niega el permiso (2026-11-10: «Write permission denied»), se copia a la antigua.
+    try {
+      await navigator.clipboard.writeText(texto)
+      return
+    } catch { /* sigue abajo */ }
   }
   const caja = document.createElement('textarea')
   caja.value = texto
@@ -48,4 +51,18 @@ export async function copiarTexto(texto: string): Promise<void> {
   const ok = document.execCommand('copy')
   caja.remove()
   if (!ok) throw new Error('No se pudo copiar.')
+}
+
+/** Copia el prompt de un formato de pegado (lo sirve el anfitrión, `GET /api/pegar/prompt/{tipo}`) con los datos que arma
+ *  la rendición debajo (`rutaContexto`, un POST que devuelve `{texto}`), como Gestión documental copia el suyo con el
+ *  documento (2026-11-10). Devuelve el aviso para la persona. */
+export async function copiarPromptCon(tipo: string, rutaContexto: string): Promise<string> {
+  const [prompt, contexto] = await Promise.all([
+    api<{ texto: string; disponible: boolean; ruta: string }>(`/api/pegar/prompt/${encodeURIComponent(tipo)}`).catch(() => null),
+    api<{ texto: string }>(rutaContexto, { method: 'POST', body: '{}' }),
+  ])
+  if (!prompt) throw new Error('Copiar el prompt necesita la plataforma: aquí no está.')
+  if (!prompt.disponible) throw new Error(`El prompt no está en este equipo. En el vault: ${prompt.ruta}`)
+  await copiarTexto(`${prompt.texto.trimEnd()}\n\n${contexto.texto}`)
+  return 'Copiado el prompt con los datos de esta rendición. Péguelo en su IA y traiga aquí su respuesta.'
 }

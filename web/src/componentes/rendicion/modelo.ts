@@ -8,7 +8,10 @@ export type Estado = 'borrador' | 'lista' | 'presentada' | 'observada' | 'cerrad
 export type Nivel = 'error' | 'aviso' | 'info'
 
 export type OrigenParametro = 'fabrica' | 'despacho' | 'rendicion' | 'comision' | 'memorando' | 'supuesto'
-export interface Parametro { valor: number | null; etiqueta: string; norma?: string; simple?: string; fuente: string; origen: OrigenParametro }
+// `cita` y `referencias` (2026-11-16): la procedencia en APA 7 para la pantalla (la cita en el texto y las referencias, con el
+// título entre las marcas `CURSIVA` de Tiqsi); `fuente`, la nota de siempre (la del Excel).
+export interface Parametro { valor: number | null; etiqueta: string; norma?: string; simple?: string; fuente: string; origen: OrigenParametro
+  cita?: string; referencias?: string[] }
 export interface Comprobante {
   id: number; orden: number; fecha: string; tipo: string; serie: string; numero: string; ruc: string; proveedor: string
   concepto: string; importe: number; archivo: string; nota: string; origen: string; documento: string
@@ -59,10 +62,21 @@ export interface Rendicion {
   documento: { pdf: boolean; nombre: string; generado_en: string | null; al_dia: boolean }
   avance: Avance; pendientes: string[]; nombre_archivo: string
   memorandos_sugeridos: Memorando[]
-  actividades: { codigo: string; fecha: string; hora_inicio: string; titulo: string; lugar: string }[]
+  actividades: ActividadSemana[]
+  /** Lo que la agenda aportó a la semana (2026-11-09); null sin semana o sin la Agenda. */
+  agenda_semana?: AgendaSemana | null
+  /** Tramos de un día trabajado que van a una actividad que ya salió de la semana (cancelada, excluida). */
+  tramos_huerfanos?: { id: number; fecha: string; hora: string; desde: string; hasta: string; actividad: string; monto: number }[]
   puede_administrar: boolean
   comision: Comision; creado_por: string; institucion?: { a_nombre_de: string; ruc_a_nombre: string }
 }
+/** Una actividad de la semana vinculada (2026-11-09): lo compartido es el del evento de la agenda (`evento`). */
+export interface ActividadSemana {
+  codigo: string; fecha: string; hora_inicio: string; hora_fin: string; titulo: string; lugar: string
+  evento?: number | null; estado?: string; por_revisar?: boolean
+}
+export interface EventoFuera { id: number; codigo: string | null; titulo: string; fecha: string; hora_inicio: string; motivo: string; tipo_nombre: string }
+export interface AgendaSemana { automatica: boolean; fuera: EventoFuera[]; por_revisar: EventoFuera[] }
 export interface FilaLista {
   id: number; codigo: string; estado: Estado; etiqueta_estado: string; comisionado: string; usuario_id: number
   semana: SemanaVinculada | null; memorando: string | null; inicio: string; fin: string

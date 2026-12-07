@@ -26,7 +26,7 @@ export function Seccion({ titulo, acciones, children, sx }: { titulo?: ReactNode
     <Box sx={{ bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: 2, p: { xs: 1.5, sm: 2 }, mb: 1.5, ...sx }}>
       {(titulo || acciones) && (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.25, flexWrap: 'wrap' }}>
-          {titulo && <Typography sx={{ fontWeight: 650, fontSize: 15, flex: 1, minWidth: 0 }}>{titulo}</Typography>}
+          {titulo && <Typography sx={{ fontWeight: 600, fontSize: 16, flex: 1, minWidth: 0 }}>{titulo}</Typography>}
           {acciones}
         </Box>
       )}
@@ -65,7 +65,7 @@ export function Dato({ rotulo, children, fuerte }: { rotulo: string; children: R
   return (
     <Box sx={{ minWidth: 0 }}>
       <Typography variant="caption" color="text.secondary" component="div" sx={{ lineHeight: 1.2 }}>{rotulo}</Typography>
-      <Typography variant="body2" sx={{ fontWeight: fuerte ? 700 : 500, wordBreak: 'break-word' }}>{children}</Typography>
+      <Typography variant="body2" sx={{ fontWeight: fuerte ? 700 : 400, wordBreak: 'break-word' }}>{children}</Typography>
     </Box>
   )
 }

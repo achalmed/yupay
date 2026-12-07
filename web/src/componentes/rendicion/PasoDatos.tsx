@@ -28,6 +28,13 @@ import OpenInNewIcon from '@mui/icons-material/OpenInNew'
 import LinkIcon from '@mui/icons-material/Link'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import { api } from '@qillqa/tiqsi'
+import ConCursiva from './ConCursiva'
+import type { Parametro } from './modelo'
+
+const DE_DONDE = ['tope_diario', 'pct_dj', 'plazo_dias_habiles'] as const
+/** Las referencias de los parámetros que se muestran, sin repetir y en orden alfabético (APA 7). */
+const referenciasDe = (p: Record<string, Parametro>) =>
+  [...new Set(DE_DONDE.flatMap((k) => p[k]?.referencias ?? []))].sort((a, b) => a.localeCompare(b, 'es'))
 import { PALETA } from '@qillqa/tiqsi'
 import { Dato, Seccion, Siguiente, type PropsPaso } from './paso'
 import CampoImporte from './CampoImporte'
@@ -174,13 +181,13 @@ export default function PasoDatos({ r, setR, avisar, ir, soloLectura }: PropsPas
             <>
               {r.memorandos_sugeridos.map((m) => (
                 <Box key={m.id} sx={{ display: 'flex', alignItems: 'center', gap: 1, pl: { sm: '98px' } }}>
-                  <Typography variant="body2" sx={{ flex: 1, minWidth: 0 }} noWrap>{m.numero} — {m.asunto}</Typography>
+                  <Typography variant="body2" sx={{ flex: 1, minWidth: 0 }} noWrap>{m.numero}: {m.asunto}</Typography>
                   <Button size="small" variant="outlined" startIcon={<LinkIcon fontSize="small" />} onClick={() => void guardar({ documento_id: m.id })}>Vincular</Button>
                 </Box>
               ))}
               <Autocomplete
                 size="small" options={busqueda} filterOptions={(x) => x}
-                getOptionLabel={(m) => `${m.numero} — ${m.asunto}`}
+                getOptionLabel={(m) => `${m.numero}: ${m.asunto}`}
                 onInputChange={(_, q) => void buscar(q)}
                 onOpen={() => void buscar('')}
                 onChange={(_, m) => m && void guardar({ documento_id: m.id })}
@@ -218,8 +225,8 @@ export default function PasoDatos({ r, setR, avisar, ir, soloLectura }: PropsPas
           return (
             <Box sx={{ p: 1.25, mb: 1.5, borderRadius: 1.5, border: '1px solid', borderColor: supuesto ? PALETA.avisoOscuro : 'divider', bgcolor: PALETA.superficieTenue }}>
               <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, flexWrap: 'wrap' }}>
-                <Typography variant="body2" sx={{ fontWeight: 650, flex: 1, minWidth: 160 }}>Importe recibido de viáticos</Typography>
-                <Typography sx={{ fontWeight: 700, fontSize: 17, color: supuesto ? 'text.secondary' : 'text.primary' }}>{supuesto ? 'Pendiente' : soles(rec?.valor ?? 0)}</Typography>
+                <Typography variant="body2" sx={{ fontWeight: 600, flex: 1, minWidth: 160 }}>Importe recibido de viáticos</Typography>
+                <Typography sx={{ fontWeight: 700, fontSize: 16, color: supuesto ? 'text.secondary' : 'text.primary' }}>{supuesto ? 'Pendiente' : soles(rec?.valor ?? 0)}</Typography>
               </Box>
               <Typography variant="caption" component="div" sx={{ color: supuesto ? PALETA.avisoOscuro : 'text.secondary', mb: soloLectura ? 0 : 1 }}>
                 {textoRecibido(rec)}{supuesto && rec?.valor ? ` (${soles(rec.valor)})` : ''}
@@ -275,7 +282,13 @@ export default function PasoDatos({ r, setR, avisar, ir, soloLectura }: PropsPas
             })}
           </Box>
           <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 1, lineHeight: 1.5 }}>
-            <b>De dónde sale.</b> {r.parametros.tope_diario?.fuente}. {r.parametros.pct_dj?.fuente}. {r.parametros.plazo_dias_habiles?.fuente}.
+            {/* La procedencia en APA 7: la cita en el texto y, debajo, las referencias (2026-11-16). */}
+            <b>De dónde sale.</b> {DE_DONDE.map((k) => r.parametros[k]?.cita ?? r.parametros[k]?.fuente).filter(Boolean).join('. ')}.
+            {referenciasDe(r.parametros).length > 0 && (
+              <Box component="span" sx={{ display: 'block', mt: 0.5 }}>
+                <b>Referencias.</b>{referenciasDe(r.parametros).map((x) => <Box key={x} component="span" sx={{ display: 'block', pl: 2, textIndent: -16 }}><ConCursiva texto={x} /></Box>)}
+              </Box>
+            )}
             {r.institucion && <> Los comprobantes van a nombre de: {r.institucion.a_nombre_de}{r.institucion.ruc_a_nombre ? ` (RUC ${r.institucion.ruc_a_nombre})` : ''}.</>}
           </Typography>
         </Collapse>

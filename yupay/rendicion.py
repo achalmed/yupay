@@ -28,6 +28,8 @@ import unicodedata
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
+from tiqsi.apa import CURSIVA
+
 # --- Vocabularios -------------------------------------------------------------------------------------
 
 #: concepto → (sección del Formato 03-VN, rótulo, rótulo del Anexo 4)
@@ -97,6 +99,44 @@ FABRICA: dict[str, dict] = {
                        "simple": "Solo si además le dieron dinero para otros recursos.", "fuente": "Del comprobante de pago"},
 }
 CLAVES_PARAMETROS = tuple(FABRICA)
+
+# LAS NORMAS DE LOS PARÁMETROS, EN APA 7 (2026-11-16, Edison: «las fuentes deben ser estrictamente en sistema APA, en todo el
+# sistema Qillqa y sus brazos»; qillqa/docs/decisiones.md §Toda fuente, en APA 7), para la pantalla: el decreto supremo,
+# como norma peruana (la forma de Yachay, `tiqsi.apa.referencia_norma`); la directiva y el acuerdo de la Mesa, documentos
+# del Congreso, como obra con su autor y su año (los de su ficha en Calibre). `cita` va en el texto: las normas por su
+# nombre con la cita narrativa («Decreto Supremo N.° 007-2013-EF (2013)»). El `fuente` de siempre no cambia: es la nota
+# del Excel de la liquidación, que copia el libro de la entidad (`excel.py`).
+DS_VIATICOS = "Decreto Supremo N.° 007-2013-EF (2013)"
+DIRECTIVA = "Directiva N.° 37-2025-DF-DGA-CR (Congreso de la República, 2025)"
+ACUERDO = "Acuerdo N.° 226-2012-2013/MESA-CR (Congreso de la República, 2013)"
+CITAS = {
+    "tope_diario": (f"S/ 320 por día, según el artículo 1 del {DS_VIATICOS}; S/ 380 solo para el Oficial Mayor, según el {ACUERDO}. "
+                    "Una comisión de más de 4 h y hasta 24 h cuenta como un día; si dura menos, se paga en proporción", ("ds", "acuerdo")),
+    "pct_dj": (f"Comprobantes por al menos el 70 % y declaración jurada por no más del 30 %, solo para la movilidad: numeral 7.9.1.1.1-2 "
+               f"de la {DIRECTIVA} y artículo 3 del {DS_VIATICOS}", ("directiva", "ds")),
+    "tope_dj": (f"Práctica de la entidad (libro de la SR-01): viático por día × % de declaración jurada; la {DIRECTIVA} limita el 30 % "
+                "del total", ("directiva",)),
+    "plazo_dias_habiles": (f"Diez días hábiles desde el término de la comisión para funcionarios y servidores (15 para congresistas, "
+                           f"numeral 6.6.2.1), según los numerales 6.6.2.2 y 7.9.6.4.2 b) de la {DIRECTIVA}; si vence en día "
+                           f"inhábil, el hábil siguiente, según el artículo 3 del {DS_VIATICOS}", ("directiva", "ds")),
+}
+NORMA_CORTA = {"tope_diario": DS_VIATICOS, "pct_dj": DIRECTIVA, "plazo_dias_habiles": DIRECTIVA}
+
+
+def referencias(cursiva: tuple[str, str] = ("", "")) -> dict[str, str]:
+    """Las tres normas de los parámetros como referencias APA 7 (puro): clave → referencia. `cursiva` marca el título."""
+    from tiqsi.apa import referencia_norma, referencia_pagina
+
+    return {
+        "ds": referencia_norma("Decreto Supremo N.° 007-2013-EF",
+                               "Regula el otorgamiento de viáticos para viajes en comisión de servicios en el territorio nacional",
+                               2013, cursiva=cursiva),
+        "directiva": referencia_pagina("Directiva N.° 37-2025-DF-DGA-CR: Otorgamiento de pasajes, viáticos y otros recursos en el "
+                                       "territorio nacional y la rendición de cuenta", "Congreso de la República", anio=2025, cursiva=cursiva),
+        "acuerdo": referencia_pagina("Acuerdo N.° 226-2012-2013/MESA-CR: Nueva escala de viáticos para viajes en comisión de servicios en "
+                                     "el territorio nacional (Acta de la 44.ª sesión de la Mesa Directiva)", "Congreso de la República",
+                                     anio=2013, cursiva=cursiva),
+    }
 
 
 # --- Dinero -------------------------------------------------------------------------------------------
@@ -267,6 +307,7 @@ def parametros_vigentes(ajuste: dict | None, propios: dict | None, dias: int,
     viático × días (origen `supuesto`) y queda como pendiente."""
     ajuste, propios = ajuste or {}, propios or {}
     salida: dict[str, dict] = {}
+    todas = referencias(CURSIVA)
     for clave, f in FABRICA.items():
         valor, origen, fuente = f["valor"], "fabrica", f["fuente"]
         a = ajuste.get(clave)
@@ -276,8 +317,12 @@ def parametros_vigentes(ajuste: dict | None, propios: dict | None, dias: int,
             valor, origen, fuente = _num(a), "despacho", "Ajuste de la entidad (Administración)"
         if _num(propios.get(clave)) is not None:
             valor, origen, fuente = _num(propios[clave]), "rendicion", "Anotado en esta rendición"
-        salida[clave] = {"valor": valor, "etiqueta": f["etiqueta"], "norma": f.get("norma", ""), "simple": f.get("simple", ""),
-                         "fuente": fuente, "origen": origen}
+        # `cita` y `referencias` (2026-11-16): la procedencia en APA 7 para la pantalla; lo que escribió el despacho o la
+        # rendición, tal cual.
+        cita, refs = CITAS.get(clave, (fuente, ())) if origen == "fabrica" else (fuente, ())
+        salida[clave] = {"valor": valor, "etiqueta": f["etiqueta"], "norma": NORMA_CORTA.get(clave, f.get("norma", "")) if origen == "fabrica"
+                         else f.get("norma", ""), "simple": f.get("simple", ""), "fuente": fuente, "origen": origen,
+                         "cita": cita, "referencias": [todas[k] for k in refs]}
     tope = centimos(salida["tope_diario"]["valor"])
     if salida["tope_dj"]["valor"] is None:
         salida["tope_dj"]["valor"] = soles(int(round(tope * float(salida["pct_dj"]["valor"] or 0) / 100)))
@@ -617,22 +662,69 @@ def _lugar(a: dict) -> str:
     return ""
 
 
+LARGO_LUGAR = 60
+# Lo que sobra al principio de una dirección para nombrar el lugar de un tramo («Sala de reuniones de la Dirección…»).
+_PREFIJOS_LUGAR = re.compile(r"^(?:distrito|provincia|sala de reuniones|auditorio|local|sede|oficina|instalaciones)\s+(?:de\s+la\s+|de\s+los\s+|de\s+las\s+|del\s+|de\s+)", re.I)
+# Lo que sobra al principio del título de una actividad para nombrar su lugar («Reunión con dirigentes del …»).
+_ACCION_TITULO = re.compile(
+    r"^(?:reuni[oó]n(?:\s+de\s+trabajo)?|visita(?:\s+de\s+trabajo)?|fiscalizaci[oó]n|inspecci[oó]n|asamblea|mesa\s+de\s+trabajo|"
+    r"encuentro|audiencia|entrevista|sesi[oó]n)\s+(?:(?:con|a|al|en|de|del)\s+)?(?:la\s+|el\s+|los\s+|las\s+)?", re.I)
+_QUIENES_TITULO = re.compile(
+    r"^(?:(?:los\s+|las\s+)?(?:dirigentes|trabajadores(?:\s+y\s+obreros)?|obreros|representantes(?:\s+de\s+los\s+trabajadores)?|"
+    r"pobladores|miembros|servidores|docentes|autoridades)\s+(?:del?\s+(?:la\s+|los\s+|las\s+)?|de\s+)?)", re.I)
+_SIGLA = re.compile(r"\(([A-ZÁÉÍÓÚÑ]{3,}[^()]*)\)")
+
+
+def _recortar(texto: str, largo: int = LARGO_LUGAR) -> str:
+    texto = re.sub(r"\s+", " ", texto).strip(" ,.;:")
+    if len(texto) <= largo:
+        return texto
+    corte = texto[:largo].rsplit(" ", 1)[0]
+    return corte.rstrip(" ,.;:de") if corte else texto[:largo]
+
+
+def lugar_corto(a: dict) -> str:
+    """El nombre del lugar de una actividad para un tramo de movilidad, corto como lo escribe una persona («PAE Ayacucho»,
+    «Mollepata», «FENTASE Ayacucho»; 2026-11-10, Edison: «que las rutas aparezcan tenga o no la dirección», al modo de
+    Rosa María). Con lugar, su primera parte sin el prefijo de dirección; sin lugar, lo que nombra el título (la sigla
+    entre paréntesis, o el título sin «Reunión con dirigentes de…»); si nada, la localidad o el distrito. Pura."""
+    lugar = str(a.get("lugar") or "").strip()
+    if lugar:
+        primero = re.split(r"\s[—–-]\s|\(|,", lugar)[0]
+        return _recortar(_PREFIJOS_LUGAR.sub("", primero).strip() or primero)
+    titulo = str(a.get("titulo") or "").strip()
+    if titulo:
+        sigla = _SIGLA.search(titulo)
+        if sigla and not sigla.group(1).strip().lower().startswith(("ayacucho",)):
+            return _recortar(sigla.group(1))
+        resto = _QUIENES_TITULO.sub("", _ACCION_TITULO.sub("", titulo))
+        resto = re.sub(r"\s*\((?:[^()]*)\)", "", resto)                  # «(Ayacucho)», «(rotados)»
+        resto = re.split(r"\s+(?:sobre|para|por)\s+", resto)[0]
+        if resto:
+            return _recortar(resto[0].upper() + resto[1:])
+    for k in ("localidad", "distrito", "provincia"):
+        v = str(a.get(k) or "").strip()
+        if v:
+            return _recortar(v)
+    return ""
+
+
 def tramos_desde_actividades(actividades: list[dict], dias: list[str], partida: str = "Hospedaje") -> list[dict]:
     """Los tramos de movilidad que se deducen de las actividades de la semana: cada día, del punto
     de partida a la primera actividad, de una actividad a la siguiente y de la última de vuelta.
-    `actividades`: [{codigo, fecha, hora_inicio, lugar|localidad|distrito}]. Monto 0: lo pone el
-    reparto o la persona."""
+    `actividades`: [{codigo, fecha, hora_inicio, titulo, lugar|localidad|distrito}]. Toda actividad da su tramo, tenga o
+    no dirección (2026-11-10), con el nombre corto de su lugar (`lugar_corto`). Monto 0: lo pone el reparto o la persona."""
     salida = []
     for d in dias:
         del_dia = sorted(
-            (a for a in actividades if str(a.get("fecha") or "")[:10] == d and _lugar(a)),
+            (a for a in actividades if str(a.get("fecha") or "")[:10] == d and lugar_corto(a)),
             key=lambda a: (str(a.get("hora_inicio") or "99:99"), str(a.get("codigo") or "")),
         )
         if not del_dia:
             continue
         anterior = partida
         for a in del_dia:
-            lugar = _lugar(a)
+            lugar = lugar_corto(a)
             if lugar != anterior:
                 salida.append({"fecha": d, "hora": str(a.get("hora_inicio") or "")[:5], "desde": anterior,
                                "hasta": lugar, "monto": 0.0, "actividad": str(a.get("codigo") or "")})
@@ -643,6 +735,100 @@ def tramos_desde_actividades(actividades: list[dict], dias: list[str], partida: 
             # La vuelta lleva el código de la última actividad: así se sabe que la propuso el sistema.
             salida.append({"fecha": d, "hora": fin, "desde": anterior, "hasta": partida, "monto": 0.0,
                            "actividad": str(del_dia[-1].get("codigo") or "")})
+    return salida
+
+
+CAMPOS_RUTA = ("hora", "desde", "hasta", "actividad")
+
+
+def tramos_al_dia(actuales: list[dict], propuestos: list[dict], a_mano: bool) -> list[dict] | None:
+    """Los tramos que un día debe tener para seguir al día con sus actividades (2026-11-09; Edison: «el lugar se pone en
+    la rendición o en la agenda y se actualiza en los dos»), o None si el día no se toca. Pura.
+
+    Un día es AUTOMÁTICO mientras nadie lo trabajó: no está marcado a mano (`a_mano`: alguien quitó o corrigió sus
+    tramos) y todos sus tramos salieron de una actividad (`actividad`) y siguen sin monto. Entonces se rearma con lo que
+    proponen las actividades vigentes (`tramos_desde_actividades`): si cambió el lugar o la hora de una actividad, o una
+    actividad sin lugar lo recibió. Un día con un monto o con un tramo escrito a mano no se toca nunca."""
+    if a_mano or any(not str(t.get("actividad") or "") or round(float(t.get("monto") or 0), 2) != 0 for t in actuales):
+        return None
+    ruta = lambda ts: sorted(tuple(str(t.get(k) or "") for k in CAMPOS_RUTA) for t in ts)
+    if ruta(actuales) == ruta(propuestos):
+        return None
+    return [{**t, "monto": 0.0} for t in propuestos]
+
+
+# --- Movilidad con ayuda de la IA (2026-11-10, prompt 28) --------------------------------------------------
+# Edison: «un prompt que convierta las agendas de la semana en tramos con montos aproximados… hacer el proceso una y otra
+# vez, identificar los que están hechos con prompt y completar solo los que faltan, o actualizar los hechos a mano».
+# Cada día pegado guarda su FIRMA (`dias_prompt` de la comisión): mientras sus tramos sigan iguales, el día es «del
+# prompt» y un pegado nuevo lo actualiza; si alguien lo cambió, pasa a ser «a mano» y no se toca sin pedirlo.
+
+DIAS_PROMPT = "dias_prompt"
+ESTADOS_DIA = {"vacio": "Sin tramos", "automatico": "Propuesto por el sistema", "prompt": "Del prompt anterior",
+               "a_mano": "Escrito a mano"}
+
+
+def firma_dia(tramos: list[dict]) -> str:
+    """La huella de los tramos de un día (hora, del, al, monto), sin importar el orden. Pura."""
+    import hashlib
+
+    filas = sorted((str(t.get("hora") or "")[:5], str(t.get("desde") or "").strip().lower(),
+                    str(t.get("hasta") or "").strip().lower(), centimos(t.get("monto"))) for t in tramos)
+    return hashlib.sha1(repr(filas).encode()).hexdigest()[:16]
+
+
+def estado_dia(actuales: list[dict], a_mano: bool, firma_prompt: str | None) -> str:
+    """vacio · automatico (todo salió de una actividad y sigue sin monto) · prompt (igual a como lo dejó el último
+    pegado) · a_mano (lo escribió o cambió una persona). Pura."""
+    if not actuales:
+        return "vacio"
+    if firma_prompt and firma_dia(actuales) == firma_prompt:
+        return "prompt"
+    if not a_mano and all(str(t.get("actividad") or "") and centimos(t.get("monto")) == 0 for t in actuales):
+        return "automatico"
+    return "a_mano"
+
+
+def recortar_al_tope(montos: list[int], tope: int, paso: int = 50) -> list[int]:
+    """Baja proporcionalmente los montos (céntimos) de un día para que sumen el tope, en múltiplos de `paso`; si ya no lo
+    pasan, quedan igual. Pura."""
+    total = sum(montos)
+    if total <= tope or not montos:
+        return list(montos)
+    nuevos = [m * tope // total // paso * paso for m in montos]
+    resto = tope - sum(nuevos)
+    i = 0
+    while resto >= paso and nuevos:
+        nuevos[i % len(nuevos)] += paso
+        resto -= paso
+        i += 1
+    return nuevos
+
+
+def plan_pegado(dias: list[str], actuales: dict[str, list[dict]], a_mano: set[str], firmas: dict[str, str],
+                pegados: list[dict], tope_dj: int) -> list[dict]:
+    """Por día, lo que haría pegar los tramos de la IA: el estado actual, la acción por omisión (`poner` en un día vacío,
+    propuesto por el sistema o del prompt anterior; `dejar` en uno escrito a mano) y si la suma pasa el tope. Los días
+    fuera de la comisión se dicen y no se ofrecen. Pura; `tope_dj` en céntimos."""
+    por_dia: dict[str, list[dict]] = {}
+    for t in pegados:
+        por_dia.setdefault(str(t.get("fecha") or "")[:10], []).append(t)
+    salida = []
+    for fecha in sorted(por_dia):
+        nuevos = sorted(por_dia[fecha], key=lambda t: str(t.get("hora") or "99:99"))
+        ahora = actuales.get(fecha) or []
+        estado = estado_dia(ahora, fecha in a_mano, firmas.get(fecha))
+        total = sum(centimos(t.get("monto")) for t in nuevos)
+        fuera = fecha not in dias
+        salida.append({
+            "fecha": fecha, "estado": estado, "estado_nombre": ESTADOS_DIA[estado], "fuera": fuera,
+            "accion": "dejar" if fuera or estado == "a_mano" else "poner",
+            "tramos": [{"hora": str(t.get("hora") or "")[:5], "desde": str(t.get("desde") or "").strip(),
+                        "hasta": str(t.get("hasta") or "").strip(), "monto": soles(centimos(t.get("monto"))),
+                        "actividad": str(t.get("actividad") or "").strip()[:10]} for t in nuevos],
+            "total": soles(total), "actual": soles(sum(centimos(t.get("monto")) for t in ahora)), "actuales": len(ahora),
+            "pasa_tope": bool(tope_dj) and total > tope_dj, "tope": soles(tope_dj),
+        })
     return salida
 
 

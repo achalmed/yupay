@@ -31,6 +31,7 @@ import MenuItem from '@mui/material/MenuItem'
 import Snackbar from '@mui/material/Snackbar'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
+import AutoAwesomeOutlinedIcon from '@mui/icons-material/AutoAwesomeOutlined'
 import AutoFixHighOutlinedIcon from '@mui/icons-material/AutoFixHighOutlined'
 import AddIcon from '@mui/icons-material/Add'
 import MoreVertIcon from '@mui/icons-material/MoreVert'
@@ -40,8 +41,10 @@ import PeopleOutlineIcon from '@mui/icons-material/PeopleOutline'
 import { api } from '@qillqa/tiqsi'
 import { PALETA } from '@qillqa/tiqsi'
 import { BarraModulo } from '@qillqa/tiqsi'
+import ActividadesSemana from './ActividadesSemana'
 import CampoImporte from './CampoImporte'
 import { Seccion, Siguiente, type PropsPaso } from './paso'
+import PegarMovilidad from './PegarMovilidad'
 import { diaCorto, lineaTopes, siguienteTramo, soles, solesCorto, textoPlan, type Declarado, type PasoPlan, type Rendicion } from './modelo'
 
 type Edicion = { clase: 'movilidad' | 'otro'; x: Declarado | null; fecha: string; desde?: string }
@@ -84,6 +87,16 @@ function FormDeclarado({ r, e, alCerrar, alGuardar, alSerie }: { r: Rendicion; e
   }
   const poner = (k: keyof typeof f) => (ev: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: ev.target.value })
   const otros = r.comision.miembros.filter((m) => m.id !== r.id)
+  // Antes de guardar (2026-11-10, Edison: «cuando pasa el tope hay que advertirle para que no lo pase»): lo que sumaría el
+  // día con este monto y hasta cuánto se puede poner sin pasar el tope de la declaración jurada.
+  const topeDia = (() => {
+    if (e.clase !== 'movilidad' || !f.fecha || !r.liquidacion.tope_dj) return null
+    const monto = Number(String(f.monto || '0').replace(',', '.')) || 0
+    const resto = r.declarados.filter((x) => x.fecha === f.fecha && x.id !== e.x?.id).reduce((s, x) => s + (x.monto || 0), 0)
+    const total = Math.round((resto + monto) * 100) / 100
+    const tope = r.liquidacion.tope_dj
+    return total > tope + 0.001 ? { total, tope, maximo: Math.max(0, Math.round((tope - resto) * 100) / 100) } : null
+  })()
   return (
     <Dialog open onClose={alCerrar} fullWidth maxWidth="xs">
       <DialogTitle sx={{ display: 'flex', alignItems: 'center' }}>
@@ -110,11 +123,19 @@ function FormDeclarado({ r, e, alCerrar, alGuardar, alSerie }: { r: Rendicion; e
           </>
         ) : <TextField label="Concepto" value={f.concepto} onChange={poner('concepto')} size="small" placeholder="Ej.: Fotocopias del material" />}
         <CampoImporte label="Monto" value={f.monto} alCambiar={(v) => setF({ ...f, monto: v })} size="small" />
+        {topeDia && (
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Typography variant="caption" sx={{ color: PALETA.error, flex: 1 }}>
+              Con este monto el {diaCorto(f.fecha)} suma {soles(topeDia.total)} y pasa el tope de {soles(topeDia.tope)}. Para no pasarlo, hasta {soles(topeDia.maximo)}.
+            </Typography>
+            {topeDia.maximo > 0 && <Button size="small" sx={{ py: 0, flexShrink: 0 }} onClick={() => setF({ ...f, monto: topeDia.maximo.toFixed(2) })}>Poner {soles(topeDia.maximo)}</Button>}
+          </Box>
+        )}
         {e.x?.actualizado_por && <Typography variant="caption" color="text.secondary">Último cambio: {e.x.actualizado_por}.</Typography>}
         {error && <Typography variant="body2" sx={{ color: PALETA.error }}>{error}</Typography>}
       </DialogContent>
       <DialogActions>
-        <Button onClick={alCerrar}>{enSerie ? 'Cerrar' : 'Cancelar'}</Button>
+        {!enSerie && <Button onClick={alCerrar}>Cancelar</Button>}
         {!e.x && <Button disabled={!f.fecha || ocupado} onClick={() => void guardar(true)}>Guardar y otro</Button>}
         <Button variant="contained" disabled={!f.fecha || ocupado} onClick={() => void guardar()}>Guardar</Button>
       </DialogActions>
@@ -148,7 +169,6 @@ function Historial({ r, abierto, alCerrar }: { r: Rendicion; abierto: boolean; a
           </Box>
         ))}
       </DialogContent>
-      <DialogActions><Button onClick={alCerrar}>Cerrar</Button></DialogActions>
     </Dialog>
   )
 }
@@ -162,6 +182,7 @@ export default function PasoMovilidad({ r, setR, recargar, avisar, ir, soloLectu
   const [plan, setPlan] = useState<{ fecha: string | null; pasos: PasoPlan[] } | null>(null)
   const [hecho, setHecho] = useState<string | null>(null)   // snackbar con «Deshacer»
   const [historial, setHistorial] = useState(false)
+  const [conIA, setConIA] = useState(false)
   const liq = r.liquidacion
   const fija = Boolean(r.comision.bloqueada_por) && !r.puede_administrar
   const editable = !soloLectura && !fija
@@ -205,9 +226,14 @@ export default function PasoMovilidad({ r, setR, recargar, avisar, ir, soloLectu
     <>
       <BarraModulo
         principal={editable && (
-          <Button variant="contained" startIcon={<AutoFixHighOutlinedIcon />} disabled={ocupado || tramos.length === 0} onClick={() => void pedirPlan(null)}>
-            Ajustar a lo sugerido
-          </Button>
+          <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+            <Button variant="contained" startIcon={<AutoAwesomeOutlinedIcon />} disabled={ocupado} onClick={() => setConIA(true)}>
+              Con ayuda de la IA
+            </Button>
+            <Button variant="outlined" startIcon={<AutoFixHighOutlinedIcon />} disabled={ocupado || tramos.length === 0} onClick={() => void pedirPlan(null)}>
+              Ajustar a lo sugerido
+            </Button>
+          </Box>
         )}
         mas={[
           editable && ultimo && { etiqueta: `Deshacer: ${ultimo.texto}`, icono: <UndoIcon fontSize="small" />, alPulsar: () => void deshacer() },
@@ -237,6 +263,8 @@ export default function PasoMovilidad({ r, setR, recargar, avisar, ir, soloLectu
         </Box>
       )}
 
+      <ActividadesSemana r={r} recargar={recargar} avisar={avisar} editable={!soloLectura} />
+
       {liq.dias.map((d) => {
         const del = tramos.filter((t) => t.fecha === d.fecha).sort((x, y) => (x.hora || '99:99').localeCompare(y.hora || '99:99') || x.orden - y.orden)
         // Lo que «Ajustar» pondría: la DJ fijada si es menor que lo que alcanza a todos; si no, lo que alcanza.
@@ -259,7 +287,7 @@ export default function PasoMovilidad({ r, setR, recargar, avisar, ir, soloLectu
                 {distinta && ` Hoy suman ${solesCorto(d.movilidad)}.`}
               </Typography>
               {distinta && editable && del.length > 0 && (
-                <Button size="small" sx={{ py: 0, minHeight: 0 }} disabled={ocupado} onClick={() => void pedirPlan(d.fecha)}>Ajustar</Button>
+                <Button size="small" sx={{ py: 0 }} disabled={ocupado} onClick={() => void pedirPlan(d.fecha)}>Ajustar</Button>
               )}
             </Box>
             {del.map((t) => (
@@ -290,6 +318,8 @@ export default function PasoMovilidad({ r, setR, recargar, avisar, ir, soloLectu
       <Typography variant="body2" sx={{ px: 0.5, mb: 1 }}>Declaración jurada: <b>{soles(liq.dj)}</b> ({liq.dj_en_letras}).</Typography>
       <Siguiente ir={ir} a="revision" texto="Revisión" />
 
+      <PegarMovilidad r={r} abierto={conIA} alCerrar={() => setConIA(false)}
+        alAplicar={(nueva, t) => { setConIA(false); setR(nueva); setHecho(t) }} />
       <Menu anchorEl={menuDia?.ancla} open={Boolean(menuDia)} onClose={() => setMenuDia(null)}>
         <MenuItem onClick={() => { const f = menuDia!.fecha; setMenuDia(null); void pedirPlan(f) }}>Ajustar el día a lo sugerido</MenuItem>
         <MenuItem onClick={() => { const f = menuDia!.fecha; const d = liq.dias.find((x) => x.fecha === f); setMenuDia(null); setFijar({ fecha: f, monto: d?.objetivo !== null && d?.objetivo !== undefined ? String(d.objetivo) : String(d?.compartida ?? d?.sugerida ?? '') }) }}>Fijar la DJ del día…</MenuItem>

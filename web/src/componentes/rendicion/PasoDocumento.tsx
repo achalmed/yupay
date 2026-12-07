@@ -92,7 +92,7 @@ export default function PasoDocumento({ r, setR, recargar, avisar, soloLectura }
         </Box>
         {generando && <LinearProgress sx={{ mb: 1 }} />}
         <Typography variant="body2" color="text.secondary">
-          Anexo 3 (declaración jurada): <b>{soles(liq.dj)}</b> — {liq.dj_en_letras}. Anexo 4: rendido {soles(liq.reconocido)}, saldo {soles(liq.saldo)}.
+          Anexo 3 (declaración jurada): <b>{soles(liq.dj)}</b> ({liq.dj_en_letras}). Anexo 4: rendido {soles(liq.reconocido)}, saldo {soles(liq.saldo)}.
         </Typography>
         {generado && <Typography variant="caption" color="text.secondary">Generado: {generado}</Typography>}
         {r.errores > 0 && <Typography variant="caption" sx={{ display: 'block', color: PALETA.avisoOscuro }}>Hay {r.errores} control(es) por corregir: el documento sale igual, para revisar.</Typography>}

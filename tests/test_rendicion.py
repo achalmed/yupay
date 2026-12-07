@@ -149,6 +149,30 @@ def test_tramos_desde_actividades():
     assert all(x["fecha"] in DIAS for x in t) and t[0]["actividad"] == "A-01"
 
 
+def test_lugar_corto_nombra_el_lugar_como_una_persona():
+    """2026-11-10: toda actividad da su tramo, tenga o no dirección, con un nombre corto (al modo de los tramos escritos a
+    mano: «Hospedaje → AGRO RURAL»)."""
+    casos = [
+        ({"titulo": "Visita al PAE Ayacucho (Consorcio Ayacucho)"}, "PAE Ayacucho"),
+        ({"titulo": "Reunión con dirigentes de la Federación Nacional de Trabajadores (FENTASE Ayacucho)"}, "FENTASE Ayacucho"),
+        ({"titulo": "Reunión con los representantes de los trabajadores de SEDA Ayacucho"}, "SEDA Ayacucho"),
+        ({"titulo": "Reunion DREA"}, "DREA"),
+        ({"titulo": "Visita al colegio Gustavo Castro Pantoja N.º 38001"}, "Colegio Gustavo Castro Pantoja N.º 38001"),
+        ({"titulo": "Reunión con dirigentes del sector Mollepata (Ayacucho) sobre la distritalización", "lugar": "Mollepata"}, "Mollepata"),
+        ({"titulo": "x", "lugar": "Distrito de Jesús Nazareno, Huamanga, Ayacucho"}, "Jesús Nazareno"),
+        ({"titulo": "x", "lugar": "Sala de reuniones de la Dirección Regional de Trabajo y Promoción del Empleo — Asociación UNSCH, Mz. C"},
+         "Dirección Regional de Trabajo y Promoción del Empleo"),
+        ({"titulo": "", "distrito": "Carmen Alto"}, "Carmen Alto"),
+        ({"titulo": ""}, ""),
+    ]
+    for actividad, esperado in casos:
+        assert r.lugar_corto(actividad) == esperado, actividad
+    assert len(r.lugar_corto({"lugar": "Una dirección " * 10})) <= r.LARGO_LUGAR
+    # Una actividad sin lugar también da su tramo.
+    t = r.tramos_desde_actividades([{"codigo": "A-01", "fecha": DIAS[0], "hora_inicio": "08:00", "titulo": "Visita a Agro Rural Ayacucho"}], DIAS)
+    assert [(x["desde"], x["hasta"]) for x in t] == [("Hospedaje", "Agro Rural Ayacucho"), ("Agro Rural Ayacucho", "Hospedaje")]
+
+
 def _controles(comp, decl, estado="borrador", hoy="2026-09-01", limite="2026-09-11", objetivos=None, fuera=None, **datos):
     p = _param()
     liq = r.liquidar(DIAS, comp, decl, p, objetivos)
@@ -454,7 +478,7 @@ def test_recibido_de_donde_sale():
     assert p["recibido_viaticos"]["origen"] == "comision" and "Ana" in p["recibido_viaticos"]["fuente"]
     p = r.parametros_vigentes({}, {"recibido_viaticos": 1600}, 5, comision={"valor": 1500})
     assert p["recibido_viaticos"]["origen"] == "rendicion" and p["recibido_viaticos"]["valor"] == 1600
-    assert p["tope_diario"]["norma"] == "D.S. 007-2013-EF" and p["pct_dj"]["simple"]
+    assert p["tope_diario"]["norma"] == "Decreto Supremo N.° 007-2013-EF (2013)" and p["pct_dj"]["simple"]
     assert "10517" in p["tope_diario"]["fuente"] and "10518" in p["plazo_dias_habiles"]["fuente"]
     assert r.importe_de_texto("Solicito viáticos por S/ 1,280.00 para la comisión.") == 128000
     assert r.importe_de_texto("Pasajes por S/ 300.00. Sin más.") is None
@@ -474,3 +498,91 @@ def test_comprobantes_en_fisico_no_piden_foto():
     assert "sin_foto" in _codigos(_controles(comp, []))
     cs = _controles(comp, [], en_fisico="si")
     assert "sin_foto" not in _codigos(cs) and "en_fisico" in _codigos(cs)
+
+
+# --- Los tramos de un día al día con sus actividades (2026-11-09) -----------------------------------------
+
+def test_tramos_al_dia_sigue_el_lugar_de_las_actividades():
+    from yupay import rendicion as calc
+
+    acts = [{"codigo": "A-01", "fecha": "2026-11-04", "hora_inicio": "08:40", "lugar": "UGEL Huamanga"},
+            {"codigo": "A-02", "fecha": "2026-11-04", "hora_inicio": "16:00", "lugar": "", "titulo": ""}]
+    antes = calc.tramos_desde_actividades(acts, ["2026-11-04"])
+    assert [(t["desde"], t["hasta"]) for t in antes] == [("Hospedaje", "UGEL Huamanga"), ("UGEL Huamanga", "Hospedaje")]
+    # La segunda actividad recibe su lugar (en la rendición o en la agenda): el día se rearma.
+    acts[1]["lugar"] = "Local de SEDA Ayacucho"
+    despues = calc.tramos_desde_actividades(acts, ["2026-11-04"])
+    nuevos = calc.tramos_al_dia(antes, despues, a_mano=False)
+    assert [(t["desde"], t["hasta"], t["monto"]) for t in nuevos] == [
+        ("Hospedaje", "UGEL Huamanga", 0.0), ("UGEL Huamanga", "SEDA Ayacucho", 0.0), ("SEDA Ayacucho", "Hospedaje", 0.0)]
+    # Sin cambios, nada.
+    assert calc.tramos_al_dia(despues, despues, a_mano=False) is None
+    # Un día sin tramos (ninguna actividad tenía lugar) los recibe.
+    assert len(calc.tramos_al_dia([], despues, a_mano=False)) == 3
+    # Lo trabajado por una persona no se toca: un monto, un tramo escrito a mano o el día marcado.
+    con_monto = [{**antes[0], "monto": 12}, antes[1]]
+    assert calc.tramos_al_dia(con_monto, despues, a_mano=False) is None
+    assert calc.tramos_al_dia(antes + [{"hora": "", "desde": "Hotel", "hasta": "Terminal", "monto": 0, "actividad": ""}], despues, a_mano=False) is None
+    assert calc.tramos_al_dia(antes, despues, a_mano=True) is None
+
+
+def test_tramos_huerfanos_de_una_actividad_que_salio():
+    from yupay.api import huerfanos
+
+    decl = [{"id": 1, "clase": "movilidad", "fecha": "2026-11-05", "hora": "11:00", "desde": "Hospedaje", "hasta": "DREA", "actividad": "A-11", "monto": 10},
+            {"id": 2, "clase": "movilidad", "fecha": "2026-11-05", "hora": "12:00", "desde": "DREA", "hasta": "FERTASE", "actividad": "A-12", "monto": 5},
+            {"id": 3, "clase": "movilidad", "fecha": "2026-11-05", "hora": "", "desde": "Hotel", "hasta": "Terminal", "actividad": "", "monto": 8},
+            {"id": 4, "clase": "otro", "fecha": "2026-11-05", "actividad": "A-11"}]
+    # La DREA se canceló en la agenda: ya no es actividad de la semana; su tramo con monto se avisa (no se borra solo).
+    assert [t["id"] for t in huerfanos(decl, [{"codigo": "A-12"}])] == [1]
+
+
+# --- La movilidad con ayuda de la IA (2026-11-10) ----------------------------------------------------------
+
+def test_estado_de_un_dia_y_plan_del_pegado():
+    sistema = [{"hora": "08:00", "desde": "Hospedaje", "hasta": "UGEL", "monto": 0, "actividad": "A-06"}]
+    yochi = [{"hora": "08:00", "desde": "Hospedaje", "hasta": "AGRO RURAL", "monto": 21, "actividad": ""}]
+    pegado = [{"hora": "09:00", "desde": "Hospedaje", "hasta": "SEDA Ayacucho", "monto": 20, "actividad": "A-07"}]
+    assert r.estado_dia([], False, None) == "vacio"
+    assert r.estado_dia(sistema, False, None) == "automatico"
+    assert r.estado_dia(sistema, True, None) == "a_mano"
+    assert r.estado_dia(yochi, False, None) == "a_mano"
+    assert r.estado_dia(pegado, False, r.firma_dia(pegado)) == "prompt"
+    # Si alguien cambió un tramo del prompt, ya es a mano.
+    assert r.estado_dia([{**pegado[0], "monto": 25}], False, r.firma_dia(pegado)) == "a_mano"
+    assert r.firma_dia(pegado + yochi) == r.firma_dia(yochi + pegado)
+
+    nuevos = [{"fecha": DIAS[0], "hora": "08:00", "desde": "Hospedaje", "hasta": "X", "monto": 60},
+              {"fecha": DIAS[0], "hora": "10:00", "desde": "X", "hasta": "Hospedaje", "monto": 50},
+              {"fecha": DIAS[1], "hora": "08:00", "desde": "Hospedaje", "hasta": "Y", "monto": 20},
+              {"fecha": DIAS[2], "hora": "08:00", "desde": "Hospedaje", "hasta": "Z", "monto": 20},
+              {"fecha": "2026-09-30", "hora": "08:00", "desde": "Hospedaje", "hasta": "Z", "monto": 20}]
+    plan = r.plan_pegado(DIAS, {DIAS[1]: yochi, DIAS[2]: pegado}, set(), {DIAS[2]: r.firma_dia(pegado)}, nuevos, 9600)
+    por = {p["fecha"]: p for p in plan}
+    assert por[DIAS[0]]["accion"] == "poner" and por[DIAS[0]]["pasa_tope"] and por[DIAS[0]]["total"] == 110.0
+    assert por[DIAS[1]]["estado"] == "a_mano" and por[DIAS[1]]["accion"] == "dejar"   # lo de Yochi no se pisa
+    assert por[DIAS[2]]["estado"] == "prompt" and por[DIAS[2]]["accion"] == "poner"
+    assert por["2026-09-30"]["fuera"] and por["2026-09-30"]["accion"] == "dejar"
+
+
+def test_recortar_al_tope():
+
+    nuevos = r.recortar_al_tope([6000, 5000], 9600)
+    assert sum(nuevos) == 9600 and all(m % 50 == 0 for m in nuevos)
+    assert r.recortar_al_tope([2000, 3000], 9600) == [2000, 3000]
+    assert r.recortar_al_tope([], 9600) == []
+
+
+def test_la_procedencia_de_los_parametros_va_en_apa():
+    """2026-11-16 (qillqa/docs/decisiones.md §Toda fuente, en APA 7): la pantalla cita las normas en el texto y da sus
+    referencias APA (el decreto supremo, como norma peruana; la directiva y el acuerdo, como obras del Congreso). La nota
+    del Excel (`fuente`) no cambia."""
+    p = r.parametros_vigentes({}, {}, 3)
+    assert "según el artículo 1 del Decreto Supremo N.° 007-2013-EF (2013)" in p["tope_diario"]["cita"]
+    assert p["tope_diario"]["referencias"][0] == ("Decreto Supremo N.° 007-2013-EF, Regula el otorgamiento de viáticos para viajes en "
+                                                  "comisión de servicios en el territorio nacional. (2013). \x01Diario Oficial El Peruano\x02.")
+    assert r.referencias()["directiva"].startswith("Congreso de la República. (2025). Directiva N.° 37-2025-DF-DGA-CR: Otorgamiento")
+    assert "10517" in p["tope_diario"]["fuente"]   # la nota del Excel, la de siempre
+    # Lo que escribió el despacho o la rendición sale tal cual, sin referencias de fábrica.
+    q = r.parametros_vigentes({"tope_diario": {"valor": 400, "fuente": "Acuerdo de Mesa 2027"}}, {}, 3)
+    assert q["tope_diario"]["cita"] == "Acuerdo de Mesa 2027" and q["tope_diario"]["referencias"] == []

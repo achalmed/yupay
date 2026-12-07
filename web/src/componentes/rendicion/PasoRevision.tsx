@@ -118,7 +118,7 @@ export default function PasoRevision({ r, setR, avisar, ir, soloLectura }: Props
 
       <Seccion titulo="Liquidación por día">
         {ancha ? (
-          <Box component="table" sx={{ width: '100%', borderCollapse: 'collapse', fontSize: 13.5, '& td, & th': { borderBottom: '1px solid', borderColor: 'divider', px: 1, py: 0.6, textAlign: 'right' }, '& th': { color: 'text.secondary', fontWeight: 600 }, '& td:first-of-type, & th:first-of-type': { textAlign: 'left' } }}>
+          <Box component="table" sx={{ width: '100%', borderCollapse: 'collapse', fontSize: 14, '& td, & th': { borderBottom: '1px solid', borderColor: 'divider', px: 1, py: 0.6, textAlign: 'right' }, '& th': { color: 'text.secondary', fontWeight: 600 }, '& td:first-of-type, & th:first-of-type': { textAlign: 'left' } }}>
             <thead><tr><th>Día</th><th>Con comprobante</th><th>Decl. jurada</th><th>Asignado</th><th>Reconocido</th><th>Lo asume</th><th>Saldo</th><th>DJ ≤ tope</th><th>Día ≤ tope</th></tr></thead>
             <tbody>
               {liq.dias.map((d) => (

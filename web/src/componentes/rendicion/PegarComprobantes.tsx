@@ -19,7 +19,8 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { api } from '@qillqa/tiqsi'
 import { PALETA } from '@qillqa/tiqsi'
-import { mensajePegado } from './apoyo'
+import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined'
+import { copiarPromptCon, mensajePegado } from './apoyo'
 import { conceptoDe, diaCorto, numeroCorto, soles, type Rendicion } from './modelo'
 
 interface Leido {
@@ -46,6 +47,14 @@ export default function PegarComprobantes({ r, abierto, textoInicial, alCerrar, 
   const [conTramos, setConTramos] = useState(true)
   const [error, setError] = useState('')
   const [ocupado, setOcupado] = useState(false)
+  const [copiado, setCopiado] = useState('')
+
+  // El prompt 19 con las fechas y los comprobantes ya registrados debajo (2026-11-10): se puede repetir con todas las
+  // fotos de la semana; la IA no devuelve lo que ya está y aquí se marcan los repetidos.
+  const copiar = async () => {
+    setError('')
+    try { setCopiado(await copiarPromptCon('comprobantes-gasto', `/api/rendiciones/${r.id}/comprobantes/contexto-ia`)) } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo copiar.') }
+  }
 
   const leer = async (t: string) => {
     setOcupado(true)
@@ -66,6 +75,7 @@ export default function PegarComprobantes({ r, abierto, textoInicial, alCerrar, 
     setLectura(null)
     setError('')
     setTexto(textoInicial ?? '')
+    setCopiado('')
     if (textoInicial) void leer(textoInicial)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [abierto, textoInicial])
@@ -94,6 +104,13 @@ export default function PegarComprobantes({ r, abierto, textoInicial, alCerrar, 
     <Dialog open={abierto} onClose={alCerrar} fullWidth maxWidth="sm">
       <DialogTitle>Pegar lo que leyó la IA</DialogTitle>
       <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, pt: '8px !important' }}>
+        {!lectura && !textoInicial && (
+          <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
+            <Typography variant="body2" sx={{ flex: 1, minWidth: 220 }}>1. Copie el prompt (va con lo ya registrado). 2. Péguelo en su IA con las fotos. 3. Pegue aquí lo que responda.</Typography>
+            <Button size="small" variant="outlined" startIcon={<ContentCopyOutlinedIcon fontSize="small" />} onClick={() => void copiar()}>Copiar el prompt</Button>
+          </Box>
+        )}
+        {copiado && !lectura && <Alert severity="success" sx={{ py: 0 }}>{copiado}</Alert>}
         {!lectura && (
           <TextField multiline minRows={6} maxRows={14} fullWidth value={texto} onChange={(e) => setTexto(e.target.value)}
             placeholder="Pegue aquí la respuesta completa de la IA (el bloque que empieza con «tipo: comprobantes-gasto»)." />

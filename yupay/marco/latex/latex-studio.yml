@@ -1,0 +1,228 @@
+# yupay/marco/latex/latex-studio.yml — lo que LaTeX Studio puede configurar en los documentos del marco de Yupay
+#
+# Contrato: latex-studio/docs/configuracion-de-documentos.md (version 1). LaTeX Studio lo encuentra subiendo desde la
+# carpeta del documento: la prueba (latex/prueba/) lo alcanza; una rendición real vive en el almacén de Yupay, fuera
+# del marco, y Yupay la regenera desde su base (lo que se cambie aquí a mano se pierde al regenerarla).
+# Datos: \setmeta{clave}{valor} en metadata.tex. Un dato vacío sale como renglón para llenar a mano.
+# El formulario es el de la institución: sin membrete, marca de agua ni sello; nada que mostrar u ocultar.
+# Nada de la entidad aquí: el titular viene del perfil (perfil-despacho.tex por TEXINPUTS).
+version: 1
+marco: yupay
+documentos:
+  - nombre: Rendición de viáticos (Anexos 3 y 4)
+    categoria: Documentos institucionales
+    icono: view-pim-mail
+    clases: [yupay-rendicion]
+    generica: false
+    secciones:
+      - titulo: Comisionado (Anexo 3)
+        icono: user-identity
+        descripcion: Declaración jurada de gastos sin comprobante (Formato 02-VN).
+        campos:
+          - clave: comisionado
+            etiqueta: Comisionado
+            tipo: texto
+            omision: ""
+            destino: {orden: '\setmeta', clave: comisionado, archivo: metadata.tex}
+          - clave: dnicomisionado
+            etiqueta: DNI
+            tipo: texto
+            omision: ""
+            destino: {orden: '\setmeta', clave: dnicomisionado, archivo: metadata.tex}
+          - clave: cargocomisionado
+            etiqueta: Cargo
+            tipo: texto
+            omision: ""
+            destino: {orden: '\setmeta', clave: cargocomisionado, archivo: metadata.tex}
+          - clave: unidad
+            etiqueta: Unidad
+            tipo: texto
+            ayuda: Vacío, «despacho del» cargo y titular del perfil (o renglón, sin perfil).
+            omision: ""
+            destino: {orden: '\setmeta', clave: unidad, archivo: metadata.tex}
+          - clave: lugarfirma
+            etiqueta: Lugar de la firma
+            tipo: texto
+            ayuda: Vacío, el lugar del perfil.
+            omision: ""
+            destino: {orden: '\setmeta', clave: lugarfirma, archivo: metadata.tex}
+          - clave: fechadeclaracion
+            etiqueta: Fecha de la declaración
+            tipo: texto
+            ayuda: Escrita como se imprime (p. ej. 28 de agosto de 2026).
+            omision: ""
+            destino: {orden: '\setmeta', clave: fechadeclaracion, archivo: metadata.tex}
+      - titulo: Comisión de servicio (Anexo 4)
+        icono: view-calendar-day
+        descripcion: Rendición de cuentas por viáticos (Formato 03-VN).
+        campos:
+          - clave: documentoviaje
+            etiqueta: Documento que autoriza el viaje
+            tipo: texto
+            omision: ""
+            destino: {orden: '\setmeta', clave: documentoviaje, archivo: metadata.tex}
+          - clave: documentoviajefecha
+            etiqueta: Fecha del documento
+            tipo: texto
+            ayuda: p. ej. 18-08-2026.
+            omision: ""
+            destino: {orden: '\setmeta', clave: documentoviajefecha, archivo: metadata.tex}
+          - clave: lugarcomision
+            etiqueta: Lugar de la comisión
+            tipo: texto
+            omision: ""
+            destino: {orden: '\setmeta', clave: lugarcomision, archivo: metadata.tex}
+          - clave: periodo
+            etiqueta: Periodo
+            tipo: texto
+            ayuda: p. ej. del día 24 de agosto al día 28 de agosto de 2026.
+            omision: ""
+            destino: {orden: '\setmeta', clave: periodo, archivo: metadata.tex}
+          - clave: dias
+            etiqueta: Días
+            tipo: texto
+            ayuda: En letras y cifras, p. ej. CINCO (05).
+            omision: ""
+            destino: {orden: '\setmeta', clave: dias, archivo: metadata.tex}
+          - clave: motivo
+            etiqueta: Motivo
+            tipo: texto_largo
+            omision: ""
+            destino: {orden: '\setmeta', clave: motivo, archivo: metadata.tex}
+          - clave: fecharendicion
+            etiqueta: Fecha de la rendición
+            tipo: texto
+            ayuda: p. ej. 28/08/2026.
+            omision: ""
+            destino: {orden: '\setmeta', clave: fecharendicion, archivo: metadata.tex}
+      - titulo: Pagos (Anexo 4)
+        icono: document-properties
+        descripcion: Vacíos, las cajas y casillas quedan en blanco para llenarlas a mano.
+        campos:
+          - clave: siaf
+            etiqueta: SIAF
+            tipo: texto
+            omision: ""
+            destino: {orden: '\setmeta', clave: siaf, archivo: metadata.tex}
+          - clave: comprobantepago
+            etiqueta: Comprobante de pago N.°
+            tipo: texto
+            omision: ""
+            destino: {orden: '\setmeta', clave: comprobantepago, archivo: metadata.tex}
+          - clave: comprobantepagodia
+            etiqueta: Comprobante — día
+            tipo: texto
+            omision: ""
+            destino: {orden: '\setmeta', clave: comprobantepagodia, archivo: metadata.tex}
+          - clave: comprobantepagomes
+            etiqueta: Comprobante — mes
+            tipo: texto
+            omision: ""
+            destino: {orden: '\setmeta', clave: comprobantepagomes, archivo: metadata.tex}
+          - clave: comprobantepagoanio
+            etiqueta: Comprobante — año
+            tipo: texto
+            omision: ""
+            destino: {orden: '\setmeta', clave: comprobantepagoanio, archivo: metadata.tex}
+          - clave: solicitudefectivo
+            etiqueta: Solicitud de dinero en efectivo N.°
+            tipo: texto
+            omision: ""
+            destino: {orden: '\setmeta', clave: solicitudefectivo, archivo: metadata.tex}
+          - clave: solicitudefectivodia
+            etiqueta: Solicitud — día
+            tipo: texto
+            omision: ""
+            destino: {orden: '\setmeta', clave: solicitudefectivodia, archivo: metadata.tex}
+          - clave: solicitudefectivomes
+            etiqueta: Solicitud — mes
+            tipo: texto
+            omision: ""
+            destino: {orden: '\setmeta', clave: solicitudefectivomes, archivo: metadata.tex}
+          - clave: solicitudefectivoanio
+            etiqueta: Solicitud — año
+            tipo: texto
+            omision: ""
+            destino: {orden: '\setmeta', clave: solicitudefectivoanio, archivo: metadata.tex}
+      - titulo: Cabecera y pie del formato
+        icono: format-text-bold
+        descripcion: Textos de la directiva; vacíos, los del estilo (yupay-rendicion.sty).
+        campos:
+          - clave: directiva
+            etiqueta: Directiva (cabecera)
+            tipo: texto_largo
+            omision: ""
+            destino: {orden: '\setmeta', clave: directiva, archivo: metadata.tex}
+          - clave: pieformato
+            etiqueta: Procedencia (pie)
+            tipo: texto
+            omision: ""
+            destino: {orden: '\setmeta', clave: pieformato, archivo: metadata.tex}
+      - titulo: Titular
+        icono: x-office-address-book
+        descripcion: Vienen del perfil de la institución; escribir aquí solo lo que cambie en esta rendición.
+        campos:
+          - clave: autor
+            etiqueta: Titular
+            tipo: texto
+            omision: ""
+            destino: {orden: '\setmeta', clave: autor, archivo: metadata.tex}
+          - clave: cargo
+            etiqueta: Cargo del titular
+            tipo: texto
+            omision: ""
+            destino: {orden: '\setmeta', clave: cargo, archivo: metadata.tex}
+          - clave: lugar
+            etiqueta: Lugar
+            tipo: texto
+            ayuda: Ciudad de la firma si no hay «Lugar de la firma».
+            omision: ""
+            destino: {orden: '\setmeta', clave: lugar, archivo: metadata.tex}
+      - titulo: Datos del PDF
+        icono: document-save-as
+        campos:
+          - clave: titulopdf
+            etiqueta: Título del PDF
+            tipo: texto
+            ayuda: Metadato del PDF (Rendición de viáticos por omisión).
+            omision: ""
+            destino: {orden: '\setmeta', clave: titulopdf, archivo: metadata.tex}
+          - clave: autorpdf
+            etiqueta: Autor del PDF
+            tipo: texto
+            ayuda: Metadato del PDF; vacío, el comisionado.
+            omision: ""
+            destino: {orden: '\setmeta', clave: autorpdf, archivo: metadata.tex}
+      - titulo: Composición
+        icono: format-line-spacing-normal
+        campos:
+          - clave: interlineado
+            etiqueta: Interlineado
+            tipo: numero
+            ayuda: 1.15 por omisión.
+            omision: ""
+            destino: {orden: '\setstretch'}
+          - clave: espacioparrafos
+            etiqueta: Espacio entre párrafos
+            tipo: texto
+            ayuda: Longitud (4pt por omisión).
+            omision: ""
+            destino: {orden: '\setespacioparrafos'}
+          - clave: sangria
+            etiqueta: Sangría de párrafo
+            tipo: texto
+            ayuda: Longitud (0pt por omisión, párrafos en bloque).
+            omision: ""
+            destino: {orden: '\setsangriaparrafo'}
+          - clave: margenizq
+            etiqueta: Margen izquierdo
+            tipo: texto
+            ayuda: Longitud (2.54cm por omisión).
+            omision: ""
+            destino: {lista: '\geometry', clave: left}
+          - clave: margender
+            etiqueta: Margen derecho
+            tipo: texto
+            ayuda: Longitud (2.54cm por omisión).
+            omision: ""
+            destino: {lista: '\geometry', clave: right}

@@ -56,7 +56,7 @@ function TarjetaComision({ g, hoy, alAbrir }: { g: GrupoComision; hoy: string; a
       <Box sx={{ px: 1.5, pt: 1.25, pb: 1, bgcolor: PALETA.superficieTenue, borderBottom: '1px solid', borderColor: 'divider' }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
           {g.estadoComun && <Chip size="small" label={ESTADOS[g.estadoComun]} sx={{ height: 22, bgcolor: `${COLOR_ESTADO[g.estadoComun]}1A`, color: COLOR_ESTADO[g.estadoComun], fontWeight: 600 }} />}
-          <Typography variant="body2" sx={{ fontWeight: 650, flex: 1, minWidth: 0 }} noWrap title={titulo}>{titulo}</Typography>
+          <Typography variant="body2" sx={{ overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflowWrap: 'anywhere', fontWeight: 600, flex: 1, minWidth: 0 }} title={titulo}>{titulo}</Typography>
           <Typography variant="caption" color="text.secondary" sx={{ flexShrink: 0 }}>{g.filas.length === 1 ? '1 persona' : `${g.filas.length} personas`}</Typography>
         </Box>
         <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.25 }}>
@@ -81,7 +81,7 @@ function TarjetaComision({ g, hoy, alAbrir }: { g: GrupoComision; hoy: string; a
             sx={{ display: 'block', width: '100%', textAlign: 'left', px: 1.5, py: 1, borderTop: i ? '1px solid' : 'none', borderColor: 'divider', '&:hover': { bgcolor: PALETA.guindaSuave } }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
               {!g.estadoComun && <Box component="span" title={r.etiqueta_estado} sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: COLOR_ESTADO[r.estado], flexShrink: 0 }} />}
-              <Typography variant="body2" sx={{ fontWeight: 600, flex: 1, minWidth: 0 }} noWrap title={r.comisionado}>{r.comisionado || 'Sin comisionado'}</Typography>
+              <Typography variant="body2" sx={{ overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflowWrap: 'anywhere', fontWeight: 600, flex: 1, minWidth: 0 }} title={r.comisionado}>{r.comisionado || 'Sin comisionado'}</Typography>
               {!g.estadoComun && <Typography variant="caption" sx={{ color: COLOR_ESTADO[r.estado], fontWeight: 600, flexShrink: 0 }}>{r.etiqueta_estado}</Typography>}
               <Typography variant="caption" color="text.secondary" sx={{ flexShrink: 0 }}>{r.codigo}</Typography>
               <ChevronRightIcon sx={{ fontSize: 18, color: 'text.disabled', flexShrink: 0 }} />
@@ -98,8 +98,8 @@ function TarjetaComision({ g, hoy, alAbrir }: { g: GrupoComision; hoy: string; a
             </Box>
             {(r.errores > 0 || (r.pendientes ?? 0) > 0) && (
               <Box sx={{ display: 'flex', gap: 0.75, mt: 0.5, flexWrap: 'wrap' }}>
-                {r.errores > 0 && <Chip size="small" variant="outlined" label={`${r.errores} por corregir`} sx={{ height: 20, fontSize: 11.5, color: PALETA.error, borderColor: PALETA.error }} />}
-                {(r.pendientes ?? 0) > 0 && <Chip size="small" variant="outlined" label={`${r.pendientes} pendiente(s)`} sx={{ height: 20, fontSize: 11.5, color: PALETA.avisoOscuro, borderColor: PALETA.avisoOscuro }} />}
+                {r.errores > 0 && <Chip size="small" variant="outlined" label={`${r.errores} por corregir`} sx={{ height: 20, fontSize: 12, color: PALETA.error, borderColor: PALETA.error }} />}
+                {(r.pendientes ?? 0) > 0 && <Chip size="small" variant="outlined" label={`${r.pendientes} pendiente(s)`} sx={{ height: 20, fontSize: 12, color: PALETA.avisoOscuro, borderColor: PALETA.avisoOscuro }} />}
               </Box>
             )}
           </ButtonBase>
@@ -191,8 +191,8 @@ export default function Rendiciones() {
             </ToggleButtonGroup>
           )}
           <BotonAyuda titulo="Rendición de cuentas">
-            Registre sus comprobantes (foto o PDF), revise la movilidad —es la misma para todos los que viajaron juntos: lo
-            que uno registra lo ve el otro— y genere los Anexos 3 y 4 listos para firmar. Puede hacer la suya o, como
+            Registre sus comprobantes (foto o PDF), revise la movilidad (es la misma para todos los que viajaron juntos: lo
+            que uno registra lo ve el otro) y genere los Anexos 3 y 4 listos para firmar. Puede hacer la suya o, como
             encargado, las de toda la comisión (elija el comisionado al crearla). Los controles avisan lo que falta.
           </BotonAyuda>
         </BarraModulo>

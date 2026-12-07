@@ -27,7 +27,8 @@ import DialogContent from '@mui/material/DialogContent'
 import DialogActions from '@mui/material/DialogActions'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
-import Chip from '@mui/material/Chip'
+import ToggleButton from '@mui/material/ToggleButton'
+import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import IconButton from '@mui/material/IconButton'
 import MenuItem from '@mui/material/MenuItem'
 import TextField from '@mui/material/TextField'
@@ -37,7 +38,8 @@ import { useTheme } from '@mui/material/styles'
 import PhotoCameraOutlinedIcon from '@mui/icons-material/PhotoCameraOutlined'
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
 import OpenInFullIcon from '@mui/icons-material/OpenInFull'
-import { api, descargarBlob, subirArchivo } from '@qillqa/tiqsi'
+import CloseIcon from '@mui/icons-material/Close'
+import { Pieza, api, descargarBlob, subirArchivo } from '@qillqa/tiqsi'
 import { PALETA } from '@qillqa/tiqsi'
 import { VisorPdf } from '@qillqa/tiqsi'
 import CampoImporte from './CampoImporte'
@@ -58,6 +60,10 @@ function guardarBorrador(rid: number, f: Datos | null) {
     else sessionStorage.setItem(claveBorrador(rid), JSON.stringify(f))
   } catch { /* sin sessionStorage */ }
 }
+
+// Los grupos del día y del concepto: el selector segmentado del tema (fondo gris, el elegido en blanco), que se parte en
+// renglones si no cabe.
+const GRUPO = { flexWrap: 'wrap', '& .MuiToggleButton-root': { whiteSpace: 'nowrap' } } as const
 
 export default function FormComprobante({ r, comprobante, abierto, alCerrar, alGuardar, alSerie, soloLectura }: {
   r: Rendicion
@@ -82,6 +88,10 @@ export default function FormComprobante({ r, comprobante, abierto, alCerrar, alG
   const importeRef = useRef<HTMLInputElement | null>(null)
   const ancha = useMediaQuery(useTheme().breakpoints.up('md'))
   const [zoom, setZoom] = useState(false)
+  // El visor de pantalla completa (2026-11-13): antes, «Ver en grande» abría el archivo en otra pestaña, y en el celular
+  // eso era salir de la aplicación; ahora se ve aquí, a pantalla completa, y Atrás lo cierra.
+  const [grande, setGrande] = useState(false)
+  const [grandeZoom, setGrandeZoom] = useState(false)
 
   useEffect(() => {
     if (!abierto) return
@@ -155,15 +165,8 @@ export default function FormComprobante({ r, comprobante, abierto, alCerrar, alG
     }
   }
 
-  // Ver el archivo guardado en grande (en el celular la miniatura no deja leer el comprobante; un PDF no
-  // tiene miniatura): se abre en otra pestaña con la sesión (blob).
-  const verArchivo = async () => {
-    if (!comprobante?.archivo) return
-    try {
-      const b = await descargarBlob(`/api/rendiciones/${r.id}/comprobantes/${comprobante.id}/archivo`)
-      window.open(URL.createObjectURL(b), '_blank', 'noopener')
-    } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo abrir el archivo.') }
-  }
+  // Ver el archivo en grande (en el celular la miniatura no deja leer el comprobante): el visor de pantalla completa.
+  const verArchivo = () => { setGrandeZoom(false); setGrande(true) }
   const poner = (k: keyof typeof VACIO) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value })
   const esPdfLocal = Boolean(archivo && archivo.type === 'application/pdf')
   const esPdfGuardado = Boolean(!archivo && comprobante?.archivo?.endsWith('.pdf'))
@@ -195,7 +198,7 @@ export default function FormComprobante({ r, comprobante, abierto, alCerrar, alG
           <Typography variant="body2" sx={{ p: 2 }}>{archivo?.name}</Typography>
         </Box>
       ) : imagen ? (
-        <Box component="img" src={imagen} alt="Comprobante" onClick={() => (ancha ? setZoom(!zoom) : void verArchivo())}
+        <Box component="img" src={imagen} alt="Comprobante" onClick={() => (ancha ? setZoom(!zoom) : verArchivo())}
           sx={{ maxWidth: zoom ? 'none' : '100%', maxHeight: zoom ? 'none' : '100%', width: zoom ? '160%' : 'auto', objectFit: 'contain', cursor: zoom ? 'zoom-out' : 'zoom-in',
             ...(zoom ? { alignSelf: 'flex-start' } : {}) }} />
       ) : (
@@ -208,7 +211,7 @@ export default function FormComprobante({ r, comprobante, abierto, alCerrar, alG
   )
 
   return (
-    <Dialog open={abierto} onClose={alCerrar} fullWidth maxWidth={ancha ? 'lg' : 'sm'} PaperProps={{ sx: ancha ? { height: 'min(860px, 92vh)' } : undefined }}>
+    <Dialog open={abierto} onClose={alCerrar} fullWidth maxWidth={ancha ? 'lg' : 'sm'} PaperProps={{ sx: ancha ? { height: 'min(860px, 92dvh)' } : undefined }}>
       <DialogTitle sx={{ display: 'flex', alignItems: 'center' }}>
         <Box sx={{ flex: 1 }}>{comprobante ? 'Comprobante' : 'Nuevo comprobante'}{enSerie > 0 && <Typography component="span" variant="body2" sx={{ ml: 1, color: PALETA.exito }}>{enSerie} agregado(s)</Typography>}</Box>
         {comprobante && !soloLectura && <IconButton aria-label="Quitar el comprobante" onClick={() => void quitar()} disabled={ocupado}><DeleteOutlineIcon /></IconButton>}
@@ -221,8 +224,13 @@ export default function FormComprobante({ r, comprobante, abierto, alCerrar, alG
           <input ref={entrada} hidden type="file" accept="image/*,application/pdf" onChange={(e) => { setArchivo(e.target.files?.[0] ?? null); setZoom(false) }} />
           <Box>
             <Typography variant="caption" color="text.secondary">Fecha</Typography>
-            <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap', mt: 0.5 }}>
-              {r.dias.map((d) => <Chip key={d} label={diaCorto(d)} color={f.fecha === d ? 'primary' : 'default'} variant={f.fecha === d ? 'filled' : 'outlined'} onClick={() => !soloLectura && setF({ ...f, fecha: d })} />)}
+            <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap', alignItems: 'center', mt: 0.5 }}>
+              {/* Un grupo de botones, no una nube de pastillas (2026-11-14, diseño medido: la elegida rellena en negro
+                  competía con «Guardar y siguiente», la única acción rellena). */}
+              <ToggleButtonGroup exclusive size="small" value={f.fecha} disabled={soloLectura} aria-label="Día de la comisión"
+                onChange={(_, v: string | null) => v && setF({ ...f, fecha: v })} sx={GRUPO}>
+                {r.dias.map((d) => <ToggleButton key={d} value={d}>{diaCorto(d)}</ToggleButton>)}
+              </ToggleButtonGroup>
               <TextField type="date" size="small" value={f.fecha} onChange={poner('fecha')} disabled={soloLectura} sx={{ width: 160 }} inputProps={{ 'aria-label': 'Otra fecha' }} />
             </Box>
             {f.fecha && (
@@ -237,19 +245,18 @@ export default function FormComprobante({ r, comprobante, abierto, alCerrar, alG
           </Box>
           <Box>
             <Typography variant="caption" color="text.secondary">Concepto</Typography>
-            <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap', mt: 0.5 }}>
+            <ToggleButtonGroup exclusive size="small" value={f.concepto} disabled={soloLectura} aria-label="Concepto"
+              onChange={(_, v: string | null) => v && setF({ ...f, concepto: v })}
+              sx={{ ...GRUPO, mt: 0.5, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))' }}>
               {CONCEPTOS.map((c) => (
-                <Chip key={c.v} color={f.concepto === c.v ? 'primary' : 'default'} variant={f.concepto === c.v ? 'filled' : 'outlined'} onClick={() => !soloLectura && setF({ ...f, concepto: c.v })}
-                  // Ya registrado ese día: contorno verde además del puntito (Edison, 2026-10-18).
-                  sx={conConcepto.has(c.v) && f.concepto !== c.v ? { borderColor: PALETA.exito, borderWidth: 1.5, color: PALETA.exito } : undefined}
-                  label={
-                    <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.6 }}>
-                      {conConcepto.has(c.v) && <Box component="span" title="Ya registrado ese día" sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: f.concepto === c.v ? PALETA.sobrePrimario : PALETA.exito, flexShrink: 0 }} />}
-                      {c.t}
-                    </Box>
-                  } />
+                // Ya registrado ese día: letra verde además del puntito (Edison, 2026-10-18; antes, contorno verde de la pastilla).
+                <ToggleButton key={c.v} value={c.v} title={conConcepto.has(c.v) ? 'Ya registrado ese día' : undefined}
+                  sx={conConcepto.has(c.v) && f.concepto !== c.v ? { color: PALETA.exito } : undefined}>
+                  {conConcepto.has(c.v) && <Box component="span" aria-hidden sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: PALETA.exito, flexShrink: 0, mr: 0.75 }} />}
+                  {c.t}
+                </ToggleButton>
               ))}
-            </Box>
+            </ToggleButtonGroup>
             {revision.ya && (
               <Typography variant="caption" component="div" sx={{ mt: 0.75, color: bloqueado ? PALETA.error : PALETA.avisoOscuro, lineHeight: 1.4 }}>
                 {bloqueado
@@ -287,8 +294,17 @@ export default function FormComprobante({ r, comprobante, abierto, alCerrar, alG
             <Typography variant="caption" color="text.secondary" noWrap sx={{ flex: 1, minWidth: 0 }}>
               {archivo ? archivo.name : comprobante?.archivo ? (ancha ? 'Foto o PDF guardado' : 'Foto o PDF guardado (toque para verlo completo)') : 'Foto o PDF del comprobante'}
             </Typography>
-            {comprobante?.archivo && !archivo && !esPdfGuardado && (
-              <IconButton size="small" aria-label="Ver en grande" onClick={() => void verArchivo()}><OpenInFullIcon fontSize="small" /></IconButton>
+            {(imagen || esPdfGuardado || esPdfLocal) && (
+              <IconButton size="small" aria-label="Ver en grande" onClick={verArchivo}><OpenInFullIcon fontSize="small" /></IconButton>
+            )}
+            {/* «Raphi ▸» (R6, 2026-10-27): la foto a PDF, comprimida o leída (RUC, fecha, total). Lo que devuelve pasa a ser
+                el archivo elegido, como con «Cambiar»: se ve aquí y se sube al guardar. Sin Raphi montada, no aparece. */}
+            {comprobante?.archivo && !archivo && !soloLectura && (
+              <Pieza pieza="raphi.Acciones" variante="icono" nombre={comprobante.archivo.split('/').pop() || `comprobante-${comprobante.id}`}
+                archivo={() => descargarBlob(`/api/rendiciones/${r.id}/comprobantes/${comprobante.id}/archivo`)}
+                etiquetaGuardar="Usar en este comprobante"
+                sugeridas={esPdfGuardado ? ['comprimir', 'leer_comprobante'] : ['imagenes_a_pdf', 'comprimir_imagen']}
+                guardar={async (resultado: Blob, nombre: string) => { setArchivo(new File([resultado], nombre, { type: resultado.type })); setZoom(false) }} />
             )}
             {hayArchivo && !soloLectura && <Button size="small" variant="outlined" startIcon={<PhotoCameraOutlinedIcon />} onClick={elegir}>Cambiar</Button>}
           </Box>
@@ -296,12 +312,36 @@ export default function FormComprobante({ r, comprobante, abierto, alCerrar, alG
         </Box>
       </DialogContent>
       <DialogActions>
-        <Button onClick={alCerrar}>{soloLectura ? 'Cerrar' : 'Cancelar'}</Button>
+        {!soloLectura && <Button onClick={alCerrar}>Cancelar</Button>}
         {/* «Guardar y siguiente» es lo PRINCIPAL al registrar (2026-10-18); «Guardar», para cuando se termina. */}
         {!soloLectura && !comprobante && <Button variant="outlined" disabled={!puedeGuardar} onClick={() => void guardar()}>Guardar</Button>}
         {!soloLectura && !comprobante && <Button variant="contained" disabled={!puedeGuardar} onClick={() => void guardar(true)}>Guardar y siguiente</Button>}
         {!soloLectura && comprobante && <Button variant="contained" disabled={!puedeGuardar} onClick={() => void guardar()}>Guardar</Button>}
       </DialogActions>
+      <Dialog open={grande} onClose={() => setGrande(false)} fullScreen PaperProps={{ sx: { bgcolor: '#111', color: '#fff' } }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1, pt: 'calc(4px + env(safe-area-inset-top, 0px))', pb: 0.5, flexShrink: 0 }}>
+          <IconButton aria-label="Cerrar" onClick={() => setGrande(false)} sx={{ color: '#fff' }}><CloseIcon /></IconButton>
+          <Typography variant="body2" noWrap sx={{ flex: 1, minWidth: 0, opacity: 0.85 }}>
+            {archivo?.name ?? comprobante?.archivo?.split('/').pop() ?? 'Comprobante'}
+          </Typography>
+          {imagen && <Typography variant="caption" sx={{ opacity: 0.7, pr: 1 }}>{grandeZoom ? 'Toque para ajustar' : 'Toque para ampliar'}</Typography>}
+        </Box>
+        <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto', display: 'flex', alignItems: grandeZoom ? 'flex-start' : 'center', justifyContent: grandeZoom ? 'flex-start' : 'center',
+          pb: 'env(safe-area-inset-bottom, 0px)' }}>
+          {grande && (imagen ? (
+            <Box component="img" src={imagen} alt="Comprobante" onClick={() => setGrandeZoom((z) => !z)}
+              sx={grandeZoom ? { width: '200%', maxWidth: 'none', cursor: 'zoom-out' } : { maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', cursor: 'zoom-in' }} />
+          ) : esPdfGuardado ? (
+            <Box sx={{ width: '100%', height: '100%', bgcolor: 'background.paper' }}>
+              <VisorPdf ruta={`/api/rendiciones/${r.id}/comprobantes/${comprobante!.id}/archivo`} alto="100%" nombre={comprobante!.archivo.split('/').pop()} />
+            </Box>
+          ) : esPdfLocal ? (
+            <Box component="object" data={local} type="application/pdf" sx={{ width: '100%', height: '100%' }}>
+              <Typography variant="body2" sx={{ p: 2 }}>{archivo?.name}</Typography>
+            </Box>
+          ) : null)}
+        </Box>
+      </Dialog>
     </Dialog>
   )
 }

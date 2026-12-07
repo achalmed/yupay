@@ -670,9 +670,15 @@ async def crear(nueva: NuevaRendicion, u: Usuario = Depends(usuario_actual), ses
 @router.get("/{rid}")
 async def ver(rid: int, u: Usuario = Depends(usuario_actual), sesion: AsyncSession = Depends(obtener_sesion_rendicion)) -> dict:
     r = await _rendicion(sesion, rid, u)
+    actividades = await _actividades(sesion, r.semana_id)
+    # La movilidad que nadie trabajó sigue a las actividades vigentes (lugar, hora, estado en la agenda): 2026-11-09.
+    await _tramos_al_dia(sesion, r, actividades)
     v = await vista(sesion, r, quien=u)
     v["memorandos_sugeridos"] = await _memorandos_sugeridos(sesion, v["semana"], r.documento_id)
-    v["actividades"] = await _actividades(sesion, r.semana_id)
+    v["actividades"] = actividades
+    v["tramos_huerfanos"] = huerfanos(v["declarados"], actividades)
+    # Lo que la agenda aportó a la semana (2026-11-09): qué quedó fuera y qué confirmado ya pasó sin decir si se hizo.
+    v["agenda_semana"] = await _agenda_semana(r.semana_id)
     v["puede_administrar"] = _admin(u)
     v["institucion"] = institucion_de(await parametros_despacho(sesion))
     # Quiénes de la semana aún no tienen rendición: el encargado la crea desde aquí, sin salir.
@@ -738,6 +744,46 @@ async def _actividades(sesion: AsyncSession, semana_id: int | None) -> list[dict
     if not semana_id or semanas is None:
         return []
     return await semanas.actividades(semana_id)
+
+
+async def _agenda_semana(semana_id: int | None) -> dict | None:
+    """{automatica, fuera: [{id, titulo, fecha, motivo}], por_revisar: [{id, codigo, titulo, fecha}]} de la semana o None
+    (sin semana, sin la Semana o una Semana anterior al 2026-11-09)."""
+    semanas = opcional("semanas.v1")
+    if not semana_id or semanas is None or not hasattr(semanas, "agenda"):
+        return None
+    r = await semanas.agenda(semana_id)
+    if r is None:
+        return None
+    corto = lambda f: {"id": f["id"], "codigo": f.get("codigo"), "titulo": f["titulo"], "fecha": f["fecha"],
+                       "hora_inicio": f.get("hora_inicio") or "", "motivo": f.get("motivo") or "",
+                       "tipo_nombre": f.get("tipo_nombre") or ""}
+    return {"automatica": r["automatica"], "fuera": [corto(f) for f in r["fuera"]],
+            "por_revisar": [corto(f) for f in r["por_revisar"]]}
+
+
+class CambioActividad(BaseModel):
+    titulo: str | None = Field(default=None, max_length=300)
+    fecha: str | None = None
+    hora_inicio: str | None = None
+    hora_fin: str | None = None
+    lugar: str | None = Field(default=None, max_length=300)
+
+
+@router.put("/{rid}/actividades/{codigo}")
+async def cambiar_actividad(rid: int, codigo: str, datos: CambioActividad, u: Usuario = Depends(usuario_actual),
+                            sesion: AsyncSession = Depends(obtener_sesion_rendicion)) -> dict:
+    """Corrige el nombre, el día, las horas o el lugar de una actividad de la semana desde la rendición (2026-11-09). No se
+    copia: lo escribe la Semana, que lo lleva a la Agenda (su lugar de verdad), y se ve en los tres módulos."""
+    r = await _rendicion(sesion, rid, u)
+    _editable(r, u)   # lo presentado no se altera
+    semanas = opcional("semanas.v1")
+    if not r.semana_id or semanas is None or not hasattr(semanas, "cambiar_actividad"):
+        raise HTTPException(409, "La rendición no tiene una semana de representación vinculada.")
+    try:
+        return await semanas.cambiar_actividad(r.semana_id, codigo, datos.model_dump(exclude_none=True), u.id)
+    except ValueError as er:
+        raise HTTPException(422, str(er)) from er
 
 
 async def _memorandos_sugeridos(sesion: AsyncSession, semana: dict | None, actual: int | None) -> list[dict]:
@@ -1198,7 +1244,11 @@ async def cambiar_tramo(rid: int, tid: int, d: DatosDeclarado, u: Usuario = Depe
     c = await _movilidad_editable(sesion, r, u)
     t = await _tramo_de(sesion, c, tid)
     valores = {k: v for k, v in _validar_declarado(d).items() if k in rc.CAMPOS_TRAMO}
-    rc.Lote(sesion, c, u.id, f"Corregir el tramo {_texto_tramo(rc.ficha(t))}", r.id).cambiar(t, valores)
+    lote = rc.Lote(sesion, c, u.id, f"Corregir el tramo {_texto_tramo(rc.ficha(t))}", r.id)
+    ruta_antes, fecha_antes = tuple(str(getattr(t, k) or "") for k in calc.CAMPOS_RUTA), t.fecha
+    lote.cambiar(t, valores)
+    if tuple(str(getattr(t, k) or "") for k in calc.CAMPOS_RUTA) != ruta_antes or t.fecha != fecha_antes:
+        _marcar_a_mano(lote, {fecha_antes, t.fecha})   # la ruta corregida por una persona manda
     await sesion.commit()
     return _tramo(t, await _nombres_cortos())
 
@@ -1208,7 +1258,9 @@ async def quitar_tramo(rid: int, tid: int, u: Usuario = Depends(usuario_actual),
     r = await _rendicion(sesion, rid, u)
     c = await _movilidad_editable(sesion, r, u)
     t = await _tramo_de(sesion, c, tid)
-    await rc.Lote(sesion, c, u.id, f"Quitar el tramo {_texto_tramo(rc.ficha(t))}", r.id).quitar(t)
+    lote = rc.Lote(sesion, c, u.id, f"Quitar el tramo {_texto_tramo(rc.ficha(t))}", r.id)
+    _marcar_a_mano(lote, [t.fecha])   # sin esto, el día se rearmaría y el tramo volvería
+    await lote.quitar(t)
     await sesion.commit()
     return {"ok": True}
 
@@ -1263,6 +1315,64 @@ def explicar_plan(p: dict, explicacion: str, objetivo) -> str:
     return explicacion
 
 
+DIAS_A_MANO = "dias_a_mano"
+
+
+def _dias_a_mano(c: ComisionServicio) -> set[str]:
+    return set((c.datos or {}).get(DIAS_A_MANO) or [])
+
+
+def _marcar_a_mano(lote: rc.Lote, fechas, quitar: bool = False) -> None:
+    """Los días cuya movilidad trabajó una persona (quitó o corrigió tramos) dejan de seguir solos a las actividades; volver
+    a proponerlos los devuelve a la regla. Queda en la constancia del lote (se deshace con él)."""
+    actual = _dias_a_mano(lote.comision)
+    nuevo = (actual - set(fechas)) if quitar else (actual | {f for f in fechas if f})
+    if nuevo != actual:
+        lote.dato(DIAS_A_MANO, sorted(nuevo) or None)
+
+
+def huerfanos(declarados: list[dict], actividades: list[dict]) -> list[dict]:
+    """Los tramos que salieron de una actividad que ya no está en la semana (se canceló en la agenda, se excluyó) en un día
+    que alguien trabajó: no se quitan solos (llevan monto); se avisa. Pura."""
+    vigentes = {a.get("codigo") for a in actividades}
+    return [{"id": t["id"], "fecha": t["fecha"], "hora": t["hora"], "desde": t["desde"], "hasta": t["hasta"],
+             "actividad": t["actividad"], "monto": t["monto"]}
+            for t in declarados if t.get("clase") == "movilidad" and t.get("actividad") and t["actividad"] not in vigentes]
+
+
+async def _tramos_al_dia(sesion: AsyncSession, r: Rendicion, actividades: list[dict]) -> int:
+    """Rearma los días AUTOMÁTICOS de la movilidad de la comisión con las actividades vigentes (`calc.tramos_al_dia`): el
+    lugar puesto en la rendición o en la agenda, la hora corregida, la actividad cancelada en la agenda. No toca lo
+    presentado ni lo que una persona trabajó. Son datos derivados de las actividades: no dejan constancia ni se deshacen
+    (se deshace cambiando la actividad). Devuelve cuántos días cambió; hace commit si cambió alguno."""
+    if not r.semana_id or r.estado in ("presentada", "cerrada"):
+        return 0
+    c = await rc.comision_de(sesion, r)
+    if await rc.bloqueada_por(sesion, c.id):
+        return 0
+    tramos = await rc.tramos_de(sesion, c.id)
+    a_mano = _dias_a_mano(c)
+    fechas = sorted({str(a.get("fecha") or "")[:10] for a in actividades if a.get("fecha")} | {t.fecha for t in tramos})
+    cambiados = 0
+    orden = await rc.siguiente_orden(sesion, c.id)
+    for fecha in fechas:
+        del_dia = [t for t in tramos if t.fecha == fecha]
+        nuevos = calc.tramos_al_dia([rc.ficha(t) for t in del_dia], calc.tramos_desde_actividades(actividades, [fecha]), fecha in a_mano)
+        if nuevos is None:
+            continue
+        for t in del_dia:
+            await sesion.delete(t)
+        for t in nuevos:
+            sesion.add(TramoMovilidad(comision_id=c.id, fecha=fecha, hora=t["hora"], desde=t["desde"][:200], hasta=t["hasta"][:200],
+                                      monto=0, actividad=t["actividad"], orden=orden, actualizado_por=None))
+            orden += 1
+        cambiados += 1
+    if cambiados:
+        r.version += 1
+        await sesion.commit()
+    return cambiados
+
+
 async def _proponer(sesion: AsyncSession, r: Rendicion, c: ComisionServicio, lote: rc.Lote, reemplazar: bool) -> int:
     """Crea en la comisión los tramos que se deducen de las actividades de la semana (para los días sin
     tramos, o todos si `reemplazar`) y les reparte la movilidad sugerida."""
@@ -1276,6 +1386,7 @@ async def _proponer(sesion: AsyncSession, r: Rendicion, c: ComisionServicio, lot
             await lote.quitar(t)
         con_tramos = set()
     dias = [d for d in v["dias"] if d not in con_tramos]
+    _marcar_a_mano(lote, dias, quitar=True)   # proponer devuelve esos días a la regla
     nuevos = calc.tramos_desde_actividades(await _actividades(sesion, r.semana_id), dias)
     orden = await rc.siguiente_orden(sesion, c.id)
     for i, t in enumerate(nuevos):
@@ -1298,10 +1409,13 @@ async def vaciar(rid: int, datos: Vaciar, u: Usuario = Depends(usuario_actual), 
     c = await _movilidad_editable(sesion, r, u)
     lote = rc.Lote(sesion, c, u.id, f"Quitar los tramos del {calc.fecha_corta(datos.fecha)[:5]}" if datos.fecha else "Quitar todos los tramos", r.id)
     n = 0
-    for t in await rc.tramos_de(sesion, c.id):
+    tramos = await rc.tramos_de(sesion, c.id)
+    for t in tramos:
         if not datos.fecha or t.fecha == datos.fecha:
             await lote.quitar(t)
             n += 1
+    # Para escribir la ruta real desde cero: esos días ya no se rearman solos.
+    _marcar_a_mano(lote, [datos.fecha] if datos.fecha else {t.fecha for t in tramos} | set((await vista(sesion, r, completa=False))["dias"]))
     r.version += 1
     await sesion.commit()
     return {"quitados": n, "rendicion": await ver(rid, u, sesion)}
@@ -1538,6 +1652,171 @@ async def lote(rid: int, datos: Lote, u: Usuario = Depends(usuario_actual), sesi
         await pegado.constancia(u.id, "comprobantes-gasto", datos.texto,
                                 {"comprobantes": hechos, "tramos": len(datos.tramos)}, f"rend:{rid}")
     return {"agregados": hechos, "tramos": len(datos.tramos), "rendicion": await ver(rid, u, sesion)}
+
+
+# --- Con ayuda de la IA: el contexto que se copia con cada prompt y el pegado de la movilidad (2026-11-10) -----------
+# Edison: «un prompt que convierta las agendas de la semana en los tramos de la rendición con montos aproximados; con un
+# solo prompt llenar todas las movilidades diarias… hacerlo una y otra vez, identificar los hechos con prompt, completar
+# los que faltan o actualizar los hechos a mano». La web copia el prompt del formato (`GET /api/pegar/prompt/{tipo}` del
+# anfitrión) y, debajo, este contexto; la persona pega la respuesta de su IA y aquí se lee y se aplica por día.
+
+
+def _linea_tramo(t: dict) -> str:
+    return f"{t.get('hora') or '--:--'} {t.get('desde') or '¿?'} → {t.get('hasta') or '¿?'} · S/ {float(t.get('monto') or 0):.2f}"
+
+
+async def _estados_movilidad(sesion: AsyncSession, c: ComisionServicio, dias: list[str]) -> tuple[dict, dict, set, dict]:
+    tramos = await rc.tramos_de(sesion, c.id)
+    por_dia: dict[str, list[dict]] = {}
+    for t in tramos:
+        por_dia.setdefault(t.fecha, []).append(rc.ficha(t))
+    a_mano = _dias_a_mano(c)
+    firmas = dict((c.datos or {}).get(calc.DIAS_PROMPT) or {})
+    estados = {d: calc.estado_dia(por_dia.get(d) or [], d in a_mano, firmas.get(d)) for d in dias}
+    return por_dia, estados, a_mano, firmas
+
+
+@router.post("/{rid}/movilidad/contexto-ia")
+async def contexto_movilidad(rid: int, u: Usuario = Depends(usuario_actual), sesion: AsyncSession = Depends(obtener_sesion_rendicion)) -> dict:
+    """Lo que va debajo del prompt 28: la comisión, el tope del día, las actividades de la semana (con su lugar corto y su
+    dirección) y los tramos ya registrados con su estado, para que la IA complete solo lo que falta."""
+    r = await _rendicion(sesion, rid, u)
+    v = await vista(sesion, r, completa=False)
+    c = await rc.comision_de(sesion, r)
+    actividades = await _actividades(sesion, r.semana_id)
+    por_dia, estados, _, _ = await _estados_movilidad(sesion, c, v["dias"])
+    liq = v["liquidacion"]
+    sem = v["semana"] or {}
+    l = ["---", "", "## Datos de esta rendición (los pone Qillqa)", ""]
+    l.append(f"- Comisión: {sem.get('codigo') or v['codigo']}{' · ' + str(sem.get('tema')) if sem.get('tema') else ''}, del "
+             f"{v['dias'][0] if v['dias'] else '¿?'} al {v['dias'][-1] if v['dias'] else '¿?'}.")
+    l.append("- Punto de partida y de vuelta de cada día: Hospedaje.")
+    l.append(f"- Tope de la declaración jurada: S/ {float(liq['tope_dj']):.2f} por día. La suma de los tramos de un día no lo pasa.")
+    l += ["", "### Actividades de la semana", "",
+          "| día | hora | fin | código | actividad | lugar corto | dirección registrada |", "|---|---|---|---|---|---|---|"]
+    for a in sorted(actividades, key=lambda a: (str(a.get("fecha") or ""), str(a.get("hora_inicio") or "99:99"))):
+        marca = " (por confirmar si se realizó)" if a.get("por_revisar") else ""
+        l.append(f"| {str(a.get('fecha') or '')[:10]} | {a.get('hora_inicio') or ''} | {a.get('hora_fin') or ''} | "
+                 f"{a.get('codigo') or ''} | {str(a.get('titulo') or '').replace('|', '/')}{marca} | {calc.lugar_corto(a)} | "
+                 f"{str(a.get('lugar') or '').replace('|', '/') or 'sin dirección'} |")
+    l += ["", "### Tramos ya registrados", ""]
+    for d in v["dias"]:
+        e = estados[d]
+        dia = next((x for x in liq["dias"] if x["fecha"] == d), {})
+        cabeza = f"- {calc.fecha_corta(d)[:5]} ({d}) · {calc.ESTADOS_DIA[e].lower()}"
+        if e == "a_mano":
+            cabeza += ": no lo devuelvas, salvo que se pida actualizarlo"
+        elif e in ("vacio", "automatico", "prompt"):
+            cabeza += ": complétalo"
+        sug = dia.get("compartida")
+        l.append(cabeza + (f" (movilidad sugerida del día: S/ {float(sug):.2f})" if sug not in (None, "") else ""))
+        for t in sorted(por_dia.get(d) or [], key=lambda t: t.get("hora") or "99:99"):
+            l.append(f"  - {_linea_tramo(t)}")
+    manuales = [t for d in v["dias"] if estados[d] == "a_mano" for t in por_dia.get(d) or [] if float(t.get("monto") or 0) > 0]
+    if manuales:
+        montos = sorted(float(t["monto"]) for t in manuales)
+        l += ["", f"Modelo: así escribe el equipo sus tramos (nombres cortos del lugar). Montos de referencia en los días a mano: "
+                  f"de S/ {montos[0]:.2f} a S/ {montos[-1]:.2f} por tramo."]
+    return {"texto": "\n".join(l) + "\n"}
+
+
+class PegarMovilidad(BaseModel):
+    texto: str = Field(min_length=1, max_length=60000)
+
+
+async def _leer_movilidad(sesion: AsyncSession, r: Rendicion, texto: str) -> tuple[dict, list[dict], object]:
+    svc_pegado = opcional("pegado.v1")
+    if svc_pegado is None:
+        raise HTTPException(503, "Leer lo pegado no está disponible aquí.")
+    le = svc_pegado.interpretar(texto, ("movilidad-rendicion",))
+    if not le.valido:
+        raise HTTPException(422, {"codigo": "pegado_invalido", "errores": le.errores, "avisos": le.avisos,
+                                  "formatos": [f for f in svc_pegado.formatos() if f["tipo"] == "movilidad-rendicion"]})
+    v = await vista(sesion, r, completa=False)
+    c = await rc.comision_de(sesion, r)
+    por_dia, _, a_mano, firmas = await _estados_movilidad(sesion, c, v["dias"])
+    plan = calc.plan_pegado(v["dias"], por_dia, a_mano, firmas, le.valores.get("tramos") or [], calc.centimos(v["liquidacion"]["tope_dj"]))
+    return v, plan, le
+
+
+@router.post("/{rid}/movilidad/pegar")
+async def pegar_movilidad(rid: int, datos: PegarMovilidad, u: Usuario = Depends(usuario_actual),
+                          sesion: AsyncSession = Depends(obtener_sesion_rendicion)) -> dict:
+    """El bloque `movilidad-rendicion` pegado → vista previa por día: estado actual, qué se haría (poner o dejar) y si pasa
+    el tope. No escribe nada."""
+    r = await _rendicion(sesion, rid, u)
+    v, plan, le = await _leer_movilidad(sesion, r, datos.texto)
+    return {"lectura": le.como_dict(), "dias": plan, "tope_dj": v["liquidacion"]["tope_dj"],
+            "observaciones": [str(x) for x in (le.valores.get("observaciones") or (le.crudo or {}).get("observaciones") or []) if x]}
+
+
+class AplicarMovilidad(BaseModel):
+    texto: str = Field(min_length=1, max_length=60000)
+    fechas: list[str] = Field(default_factory=list)   # los días que se ponen; los demás quedan como están
+    ajustar_tope: bool = True                            # bajar al tope los días que lo pasan
+
+
+@router.post("/{rid}/movilidad/aplicar-pegado")
+async def aplicar_movilidad(rid: int, datos: AplicarMovilidad, u: Usuario = Depends(usuario_actual),
+                            sesion: AsyncSession = Depends(obtener_sesion_rendicion)) -> dict:
+    """Pone los tramos de la IA en los días elegidos (reemplaza los de ese día) y guarda su firma: el día queda «del
+    prompt» hasta que alguien lo cambie. Con `ajustar_tope`, un día que pasa el tope baja proporcionalmente. Un solo lote:
+    se deshace con «Deshacer»."""
+    r = await _rendicion(sesion, rid, u, bloquear=True)
+    c = await _movilidad_editable(sesion, r, u)
+    v, plan, le = await _leer_movilidad(sesion, r, datos.texto)
+    elegidos = [p for p in plan if p["fecha"] in set(datos.fechas) and not p["fuera"]]
+    if not elegidos:
+        raise HTTPException(422, "Elija al menos un día de la comisión.")
+    tope = calc.centimos(v["liquidacion"]["tope_dj"])
+    lote = rc.Lote(sesion, c, u.id, f"Pegar la movilidad de la IA ({len(elegidos)} día(s))", r.id)
+    existentes = await rc.tramos_de(sesion, c.id)
+    orden = await rc.siguiente_orden(sesion, c.id)
+    firmas = dict((c.datos or {}).get(calc.DIAS_PROMPT) or {})
+    recortados, puestos = [], 0
+    for p in elegidos:
+        for t in [t for t in existentes if t.fecha == p["fecha"]]:
+            await lote.quitar(t)
+        montos = [calc.centimos(t["monto"]) for t in p["tramos"]]
+        if datos.ajustar_tope and tope and sum(montos) > tope:
+            montos = calc.recortar_al_tope(montos, tope)
+            recortados.append(p["fecha"])
+        nuevos = []
+        for t, m in zip(p["tramos"], montos):
+            fila = {"fecha": p["fecha"], "hora": t["hora"] if re.match(r"^\d{2}:\d{2}$", t["hora"] or "") else "",
+                    "desde": t["desde"][:200], "hasta": t["hasta"][:200], "monto": calc.soles(m),
+                    "actividad": t["actividad"], "orden": orden}
+            await lote.crear(fila)
+            nuevos.append(fila)
+            orden += 1
+            puestos += 1
+        firmas[p["fecha"]] = calc.firma_dia(nuevos)
+    lote.dato(calc.DIAS_PROMPT, firmas)
+    _marcar_a_mano(lote, [p["fecha"] for p in elegidos], quitar=True)
+    await sesion.commit()
+    pegado = opcional("pegado.v1")
+    if pegado is not None:
+        await pegado.constancia(u.id, "movilidad-rendicion", datos.texto, {"dias": len(elegidos), "tramos": puestos}, f"rend:{rid}")
+    return {"dias": len(elegidos), "tramos": puestos, "recortados": recortados, "rendicion": await ver(rid, u, sesion)}
+
+
+@router.post("/{rid}/comprobantes/contexto-ia")
+async def contexto_comprobantes(rid: int, u: Usuario = Depends(usuario_actual), sesion: AsyncSession = Depends(obtener_sesion_rendicion)) -> dict:
+    """Lo que va debajo del prompt 19: las fechas de la comisión y los comprobantes ya registrados (para no repetirlos),
+    y cuántas fotos esperan sus datos (se llenan en orden)."""
+    r = await _rendicion(sesion, rid, u)
+    v = await vista(sesion, r, completa=False)
+    con_datos = [x for x in v["comprobantes"] if x["numero"] or x["importe"]]
+    sin_datos = len(v["comprobantes"]) - len(con_datos)
+    l = ["---", "", "## Datos de esta rendición (los pone Qillqa)", "",
+         f"- Fechas de la comisión: del {v['dias'][0] if v['dias'] else '¿?'} al {v['dias'][-1] if v['dias'] else '¿?'}.",
+         f"- Fotos ya subidas sin datos: {sin_datos} (si son las mismas que te paso, devuélvelas en el mismo orden)."]
+    if con_datos:
+        l += ["", "### Comprobantes ya registrados (no los devuelvas otra vez; si una foto es uno de estos, dilo en observaciones)", ""]
+        for x in sorted(con_datos, key=lambda x: (x["fecha"] or "", x["documento"] or "")):
+            l.append(f"- {x['fecha'] or '¿?'} · {x['documento'] or 's/n'} · S/ {float(x['importe'] or 0):.2f}"
+                     f"{' · ' + x['proveedor'] if x.get('proveedor') else ''}")
+    return {"texto": "\n".join(l) + "\n"}
 
 
 # --- Documento y Excel --------------------------------------------------------------------------------

@@ -70,7 +70,7 @@ export default function Calculadora({ abierta, alCerrar, inicial = '', alUsar, t
     return (
       <ButtonBase key={t} focusRipple onClick={() => tocar(t)} aria-label={t === '⌫' ? 'Borrar' : t === 'C' ? 'Limpiar' : t}
         sx={{
-          height: { xs: 52, sm: 46 }, borderRadius: 2, fontSize: 20, fontWeight: operador || accion ? 600 : 500,
+          height: { xs: 52, sm: 46 }, borderRadius: 2, fontSize: 20, fontWeight: operador || accion ? 600 : 400,
           bgcolor: operador ? PALETA.superficieMedia : accion ? 'transparent' : PALETA.superficieTenue,
           color: accion ? PALETA.guinda : 'text.primary', border: accion ? '1px solid' : 'none', borderColor: 'divider',
           '&:hover': { bgcolor: PALETA.superficieMedia },
@@ -86,7 +86,7 @@ export default function Calculadora({ abierta, alCerrar, inicial = '', alUsar, t
       <Asa />
       <Box sx={{ px: 2, pt: 1, pb: 2 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', mb: 1 }}>
-          <Typography sx={{ fontWeight: 700, fontSize: 15.5, flex: 1 }}>{titulo ?? 'Calculadora'}</Typography>
+          <Typography sx={{ fontWeight: 700, fontSize: 16, flex: 1 }}>{titulo ?? 'Calculadora'}</Typography>
           <IconButton size="small" aria-label="Cerrar" onClick={alCerrar}><CloseIcon fontSize="small" /></IconButton>
         </Box>
         <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, px: 1.5, py: 1, mb: 1.25, bgcolor: 'background.paper' }}>
@@ -103,7 +103,7 @@ export default function Calculadora({ abierta, alCerrar, inicial = '', alUsar, t
             onChange={(e) => setExpr(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (alUsar && expr === String(valor)) usar(); else igual() } }}
             inputProps={{ inputMode: 'none', 'aria-label': 'Cuenta', style: { textAlign: 'right', fontSize: 20 } }} />
-          <Typography sx={{ textAlign: 'right', fontSize: 26, fontWeight: 700, color: valor === null ? 'text.disabled' : PALETA.guinda, lineHeight: 1.3 }}>
+          <Typography sx={{ textAlign: 'right', fontSize: 24, fontWeight: 700, color: valor === null ? 'text.disabled' : PALETA.guinda, lineHeight: 1.3 }}>
             {valor === null ? (expr ? '…' : '0.00') : `S/ ${formatear(valor)}`}
           </Typography>
         </Box>

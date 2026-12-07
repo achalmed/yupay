@@ -8,7 +8,7 @@
 import Box from '@mui/material/Box'
 import ButtonBase from '@mui/material/ButtonBase'
 import Typography from '@mui/material/Typography'
-import { COLOR_SECCION, ETIQUETA_SECCION } from './estilo'
+import { COLOR_SECCION, ETIQUETA_SECCION, TEXTO_SECCION } from './estilo'
 import type { Paso } from './paso'
 import type { Avance as TAvance } from './modelo'
 
@@ -21,7 +21,7 @@ export default function Avance({ avance, actual, ir }: { avance: TAvance; actual
             bgcolor: actual === s.clave ? 'action.selected' : 'transparent' }}>
           <Box sx={{ height: 4, borderRadius: 2, bgcolor: COLOR_SECCION[s.estado], mb: 0.5, opacity: s.estado === 'pendiente' ? 0.45 : 1 }} />
           <Typography variant="caption" component="div" noWrap sx={{ fontWeight: 600, lineHeight: 1.2 }}>{s.etiqueta}</Typography>
-          <Typography variant="caption" component="div" noWrap sx={{ color: COLOR_SECCION[s.estado], lineHeight: 1.2, fontSize: 11 }}>
+          <Typography variant="caption" component="div" noWrap sx={{ color: TEXTO_SECCION[s.estado], lineHeight: 1.2, fontSize: 11 }}>
             {s.estado === 'validado' ? ETIQUETA_SECCION.validado : s.texto}
           </Typography>
         </ButtonBase>

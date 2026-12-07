@@ -21,4 +21,8 @@ export const COLOR_SECCION: Record<EstadoSeccion, string> = {
   registrado: PALETA.avisoOscuro,
   validado: PALETA.exito,
 }
+// La letra del estado: `apagado` es para la línea (3:1), nunca para letra (2026-11-14, diseño medido: «Falta el
+// memorando» daba 2,78:1). Lo pendiente va en `textoSecundario`: `textoTenue` quedaba en 4,50 justo sobre la sección
+// elegida, sin margen.
+export const TEXTO_SECCION: Record<EstadoSeccion, string> = { ...COLOR_SECCION, pendiente: PALETA.textoSecundario }
 export const ETIQUETA_SECCION: Record<EstadoSeccion, string> = { pendiente: 'Pendiente', registrado: 'Registrado', validado: 'Validado' }

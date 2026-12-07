@@ -143,7 +143,7 @@ export default function Rendicion() {
         {r && conPestanas && (
           <Box sx={{ display: 'flex', alignItems: 'center', mb: 1, borderBottom: '1px solid', borderColor: 'divider' }}>
             <Tabs value={r.id} variant="scrollable" scrollButtons={false} sx={{ flex: 1, minWidth: 0 }}
-              onChange={(_, v: number) => navegar(`/rendiciones/${v}?ver=${paso}`)}>
+              onChange={(_, v: number) => navegar(`/rendiciones/${v}?ver=${paso}`, { replace: true })}>
               {miembros.map((m) => (
                 <Tab key={m.id} value={m.id} disabled={!m.accesible}
                   label={

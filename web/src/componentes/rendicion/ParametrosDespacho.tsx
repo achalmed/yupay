@@ -20,6 +20,10 @@ import Alert from '@mui/material/Alert'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import { api } from '@qillqa/tiqsi'
 import { ejemploMovilidad, type Parametro } from './modelo'
+import { pareceApa, referenciaNorma } from '@qillqa/tiqsi/apa'
+
+// El ejemplo de una fuente escrita a mano: una norma en la forma de Yachay (2026-11-16).
+const EJEMPLO_NORMA = referenciaNorma('Decreto Supremo N.° 007-2013-EF', 'Regula el otorgamiento de viáticos para viajes en comisión de servicios en el territorio nacional', 2013)
 
 const EDITABLES: { k: string; prefijo?: string; sufijo?: string }[] = [
   { k: 'tope_diario', prefijo: 'S/', sufijo: 'por día' },
@@ -70,7 +74,7 @@ export default function ParametrosDespacho({ abierto, alCerrar, alGuardar }: { a
         {vigentes && EDITABLES.map(({ k, prefijo, sufijo }) => (
           <Box key={k}>
             <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, flexWrap: 'wrap' }}>
-              <Typography variant="body2" sx={{ fontWeight: 650 }}>{vigentes[k].etiqueta}</Typography>
+              <Typography variant="body2" sx={{ fontWeight: 600 }}>{vigentes[k].etiqueta}</Typography>
               <Typography variant="caption" color="text.secondary">{vigentes[k].norma}</Typography>
             </Box>
             <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 0.75 }}>{vigentes[k].simple}</Typography>
@@ -91,7 +95,7 @@ export default function ParametrosDespacho({ abierto, alCerrar, alGuardar }: { a
           </Typography>
         )}
         <Box>
-          <Typography variant="body2" sx={{ fontWeight: 650 }}>A nombre de quién van los comprobantes</Typography>
+          <Typography variant="body2" sx={{ fontWeight: 600 }}>A nombre de quién van los comprobantes</Typography>
           <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 0.75 }}>Lo que debe decir la factura o boleta (DI 37-2025-DF-DGA-CR). Sale en la ayuda del comprobante.</Typography>
           <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', sm: '1.6fr 1fr' } }}>
             <TextField size="small" label="Razón social" value={inst.a_nombre_de} onChange={(e) => setInst({ ...inst, a_nombre_de: e.target.value })} />
@@ -105,9 +109,12 @@ export default function ParametrosDespacho({ abierto, alCerrar, alGuardar }: { a
         <Collapse in={verMas} unmountOnExit>
           {vigentes && EDITABLES.map(({ k }) => (
             <Box key={k} sx={{ mb: 1.5 }}>
-              <Typography variant="caption" color="text.secondary" component="div">{vigentes[k].etiqueta} — de fábrica: {vigentes[k].origen === 'fabrica' ? vigentes[k].fuente : '(ver la norma)'}</Typography>
+              <Typography variant="caption" color="text.secondary" component="div">{vigentes[k].etiqueta}; de fábrica: {vigentes[k].origen === 'fabrica' ? (vigentes[k].cita ?? vigentes[k].fuente) : 'ver la norma'}</Typography>
+              {/* Lo escribe una persona: en APA 7, con un ejemplo y un aviso que no bloquea (2026-11-16). */}
               <TextField label="De dónde sale (si lo cambia)" value={fuentes[k] ?? ''} onChange={(e) => setFuentes({ ...fuentes, [k]: e.target.value })}
-                fullWidth size="small" variant="standard" />
+                fullWidth size="small" variant="standard"
+                helperText={fuentes[k]?.trim() && !pareceApa(fuentes[k]) ? 'No parece una referencia APA 7: autor, el año entre paréntesis, el título y la URL.'
+                  : `En APA 7. Por ejemplo: ${EJEMPLO_NORMA}`} />
             </Box>
           ))}
         </Collapse>
