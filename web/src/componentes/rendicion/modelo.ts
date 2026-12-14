@@ -471,3 +471,171 @@ export function compararComision(personas: PersonaComparar[]): { dias: DiaCompar
 export function valorComparar(v: number, formato: FilaComparar['formato']): string {
   return formato === 'pct' ? `${v.toFixed(2)} %` : formato === 'numero' ? String(v) : soles(v)
 }
+
+// --- Cifras que filtran y barras de tope (2026-12-13) ----------------------------------------------------
+// La pantalla NO calcula la liquidación (es del servidor): aquí solo se suman las filas que se ven, en céntimos, para
+// que cada cifra diga exactamente lo que suma la lista que deja al tocarla; y se lee de la liquidación cuánto de cada
+// tope va usado. Los topes son los del módulo: el viático por día, el % de declaración jurada y lo recibido por
+// pasajes y otros recursos. No hay tope por rubro (desayuno, hospedaje…): un rubro solo dice cuánto lleva.
+
+const cent = (n: number | null | undefined): number => Math.round(Number(n ?? 0) * 100)
+/** Un monto en soles → céntimos enteros (lo que cuenta `<Cuenta>` y lo que se suma sin error de coma flotante). */
+export const centimos = cent
+
+/** El filtro puesto sobre los comprobantes: lo que tiene un control, un rubro o un día. */
+export type FiltroComprobantes = { clase: 'revisar' } | { clase: 'concepto'; valor: string } | { clase: 'dia'; valor: string }
+
+export const mismoFiltro = (a: FiltroComprobantes | null, b: FiltroComprobantes | null): boolean =>
+  a?.clase === b?.clase && (a as { valor?: string } | null)?.valor === (b as { valor?: string } | null)?.valor
+
+/** Los comprobantes que tienen algún control (`ref: 'comprobante:<id>'`). */
+export function idsPorRevisar(controles: Control[]): Set<number> {
+  const ids = new Set<number>()
+  for (const c of controles) if (c.ref?.startsWith('comprobante:')) ids.add(Number(c.ref.slice(12)))
+  return ids
+}
+
+export function filtrarComprobantes(cs: Comprobante[], filtro: FiltroComprobantes | null, controles: Control[]): Comprobante[] {
+  if (!filtro) return cs
+  if (filtro.clase === 'revisar') { const ids = idsPorRevisar(controles); return cs.filter((c) => ids.has(c.id)) }
+  if (filtro.clase === 'concepto') return cs.filter((c) => c.concepto === filtro.valor && Boolean(c.numero || c.importe))
+  return cs.filter((c) => c.fecha === filtro.valor && Boolean(c.numero || c.importe))
+}
+
+/** «Por revisar», «Almuerzo», «mar 03/05»: el nombre del filtro puesto. */
+export function textoFiltro(f: FiltroComprobantes): string {
+  return f.clase === 'revisar' ? 'Por revisar' : f.clase === 'concepto' ? conceptoDe(f.valor) : diaCorto(f.valor)
+}
+
+/** «3 comprobantes · S/ 96.00»: lo que suma una lista de filas (al céntimo). */
+export function sumaDe(cs: { importe: number }[]): { cuantos: number; total: number; texto: string } {
+  const total = cs.reduce((s, c) => s + cent(c.importe), 0)
+  return { cuantos: cs.length, total, texto: `${cs.length === 1 ? '1 comprobante' : `${cs.length} comprobantes`} · ${soles(total / 100)}` }
+}
+
+export interface CifrasComprobantes {
+  /** Todo en CÉNTIMOS. `total` = viatico + pasajes + otros + fuera. */
+  cuantos: number; total: number
+  /** Sección A dentro de los días de la comisión: lo que la liquidación llama «con comprobante». */
+  viatico: number
+  pasajes: number; otros: number
+  /** Sección A con fecha fuera de la comisión (o sin fecha): no entra en la liquidación. */
+  fuera: number
+  revisar: { cuantos: number; total: number }
+  rubros: { v: string; t: string; cuantos: number; total: number }[]
+}
+
+/** Las cifras de la lista de comprobantes, sumadas de las mismas filas que se pintan. */
+export function cifrasComprobantes(cs: Comprobante[], dias: string[], controles: Control[]): CifrasComprobantes {
+  const dentro = new Set(dias)
+  const ids = idsPorRevisar(controles)
+  const s: CifrasComprobantes = { cuantos: 0, total: 0, viatico: 0, pasajes: 0, otros: 0, fuera: 0, revisar: { cuantos: 0, total: 0 }, rubros: [] }
+  const rubros = new Map<string, { cuantos: number; total: number }>()
+  for (const c of cs) {
+    const v = cent(c.importe)
+    if (ids.has(c.id)) { s.revisar.cuantos += 1; s.revisar.total += v }
+    if (!c.numero && !c.importe) continue   // una foto por completar: aún no es un gasto
+    s.cuantos += 1
+    s.total += v
+    const seccion = CONCEPTOS.find((x) => x.v === c.concepto)?.seccion
+    if (seccion === 'B') s.pasajes += v
+    else if (seccion === 'C') s.otros += v
+    else if (seccion === 'A' && dentro.has(c.fecha)) s.viatico += v
+    else s.fuera += v
+    const r = rubros.get(c.concepto) ?? { cuantos: 0, total: 0 }
+    r.cuantos += 1
+    r.total += v
+    rubros.set(c.concepto, r)
+  }
+  const orden = CONCEPTOS.map((x) => x.v)
+  s.rubros = [...rubros.entries()]
+    .sort((a, b) => (orden.indexOf(a[0]) + 99 * Number(orden.indexOf(a[0]) < 0)) - (orden.indexOf(b[0]) + 99 * Number(orden.indexOf(b[0]) < 0)))
+    .map(([v, r]) => ({ v, t: conceptoDe(v), ...r }))
+  return s
+}
+
+/** De qué se compone el total de los comprobantes, en una línea (para la ayuda de la cifra). */
+export function desgloseComprobantes(c: CifrasComprobantes): string {
+  const partes = [`${soles(c.viatico / 100)} del viático`]
+  if (c.pasajes) partes.push(`${soles(c.pasajes / 100)} de pasajes`)
+  if (c.otros) partes.push(`${soles(c.otros / 100)} de otros recursos`)
+  if (c.fuera) partes.push(`${soles(c.fuera / 100)} fuera de la comisión (no entra)`)
+  return partes.join(' · ')
+}
+
+/** Una barra de lo usado frente a su tope. Montos en soles; `fraccion` y `segunda`, de 0 a 1 (suman ≤ 1). */
+export interface LineaTope {
+  clave: string; rotulo: string; usado: number
+  /** null: no hay tope contra el que medir (no se anotó lo recibido). */
+  tope: number | null
+  fraccion: number
+  /** El tramo de la declaración jurada, cuando la barra es del viático (comprobantes + DJ). */
+  segunda?: number
+  /** Lo usado pasa el tope: la barra va en el color de lo que se pasó. */
+  pasa: boolean
+  /** Hay algo que mirar aunque el total no pase (un día pasó su viático): solo la nota va en color. */
+  atencion?: boolean
+  nota: string
+}
+
+const parte = (usado: number, tope: number): number => (tope > 0 ? Math.min(1, Math.max(0, usado / tope)) : usado > 0 ? 1 : 0)
+
+/** El viático de un día: comprobantes y declaración jurada frente a lo asignado. */
+export function topeDelDia(d: DiaLiquidacion): LineaTope {
+  const a = parte(d.subtotal_a, d.asignado)
+  const pasa = d.exceso > 0 || !d.total_ok
+  const nota = d.exceso > 0 ? `${soles(d.exceso)} lo asume`
+    : !d.total_ok ? `pasa por ${soles(d.reconocido - d.asignado)}`
+      : d.saldo > 0 ? `quedan ${soles(d.saldo)}` : 'completo'
+  return { clave: d.fecha, rotulo: diaCorto(d.fecha), usado: (cent(d.subtotal_a) + cent(d.dj)) / 100, tope: d.asignado,
+    fraccion: a, segunda: Math.min(1 - a, parte(d.dj, d.asignado)), pasa, nota }
+}
+
+/** La declaración jurada de un día frente al tope diario de movilidad. */
+export function topeDjDelDia(d: DiaLiquidacion, topeDj: number): LineaTope {
+  const pasa = !d.dj_ok
+  const queda = (cent(topeDj) - cent(d.dj)) / 100
+  return { clave: d.fecha, rotulo: diaCorto(d.fecha), usado: d.dj, tope: topeDj, fraccion: parte(d.dj, topeDj), pasa,
+    nota: pasa ? `pasa por ${soles(-queda)}` : queda > 0 ? `quedan ${soles(queda)}` : 'en el tope' }
+}
+
+/** Los topes de la rendición entera: viático, declaración jurada y, si los hay, pasajes y otros recursos. */
+export function lineasTope(l: Liquidacion): LineaTope[] {
+  const lineas: LineaTope[] = []
+  const a = parte(l.con_comprobante, l.asignado)
+  const pasaViatico = l.exceso > 0 || l.conforme.total === 'REVISAR'
+  const quedaViatico = l.saldo_por_dias ?? (cent(l.asignado) - cent(l.reconocido)) / 100
+  lineas.push({ clave: 'viatico', rotulo: 'Viático', usado: l.rendido, tope: l.asignado, fraccion: a, segunda: Math.min(1 - a, parte(l.dj, l.asignado)),
+    pasa: cent(l.rendido) > cent(l.asignado), atencion: pasaViatico,
+    nota: l.exceso > 0 ? `${soles(l.exceso)} lo asume el comisionado` : pasaViatico ? 'un día pasa su viático' : quedaViatico > 0 ? `quedan ${soles(quedaViatico)}` : 'completo' })
+  const topeDj = Math.round(cent(l.recibido || l.asignado) * l.pct_dj_max / 100) / 100
+  const quedaDj = (cent(topeDj) - cent(l.dj)) / 100
+  lineas.push({ clave: 'dj', rotulo: 'Declaración jurada', usado: l.dj, tope: topeDj, fraccion: parte(l.dj, topeDj), pasa: !l.pct_dj_ok,
+    nota: `${!l.pct_dj_ok ? `pasa por ${soles(-quedaDj)}` : quedaDj > 0 ? `quedan ${soles(quedaDj)}` : 'en el tope'} · ${l.pct_dj.toFixed(2)} % de máx. ${l.pct_dj_max.toFixed(0)} %` })
+  const bloque = (clave: string, rotulo: string, b: Bloque) => {
+    if (!(b.rendido > 0 || b.recibido > 0)) return
+    const sinTope = !(b.recibido > 0)
+    const pasa = !sinTope && cent(b.rendido) > cent(b.recibido)
+    lineas.push({ clave, rotulo, usado: b.rendido, tope: sinTope ? null : b.recibido, fraccion: sinTope ? 0 : parte(b.rendido, b.recibido), pasa,
+      nota: sinTope ? 'no se anotó lo recibido' : pasa ? `${soles(-b.saldo)} sobre lo recibido` : b.saldo > 0 ? `quedan ${soles(b.saldo)}` : 'completo' })
+  }
+  bloque('pasajes', 'Pasajes terrestres', l.pasajes)
+  bloque('otros', 'Otros recursos', l.otros)
+  return lineas
+}
+
+// --- La lista: su línea de contexto y el avance en dinero (2026-12-13) ------------------------------------
+
+/** «5 rendiciones · 4 abiertas · S/ 6,119.00 por rendir»: lo que dice la lista bajo su título. */
+export function contextoRendiciones(filas: FilaLista[]): string {
+  if (!filas.length) return 'Aún no hay ninguna'
+  const abiertas = filas.filter((f) => ABIERTAS.includes(f.estado))
+  const pendiente = abiertas.reduce((s, f) => s + Math.max(0, cent(f.saldo)), 0)
+  const partes = [filas.length === 1 ? '1 rendición' : `${filas.length} rendiciones`]
+  partes.push(abiertas.length === 0 ? 'ninguna abierta' : abiertas.length === 1 ? '1 abierta' : `${abiertas.length} abiertas`)
+  if (pendiente > 0) partes.push(`${soles(pendiente / 100)} por rendir`)
+  return partes.join(' · ')
+}
+
+/** Lo rendido frente a lo recibido de una fila de la lista, de 0 a 1. */
+export const avanceDinero = (f: { recibido: number; reconocido: number }): number => parte(f.reconocido, f.recibido)

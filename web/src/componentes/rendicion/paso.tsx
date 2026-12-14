@@ -23,7 +23,7 @@ export interface PropsPaso {
 /** Una sección del paso: papel con borde, título breve y, a la derecha, sus acciones. */
 export function Seccion({ titulo, acciones, children, sx }: { titulo?: ReactNode; acciones?: ReactNode; children: ReactNode; sx?: object }) {
   return (
-    <Box sx={{ bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: 2, p: { xs: 1.5, sm: 2 }, mb: 1.5, ...sx }}>
+    <Box sx={{ bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: '16px', p: { xs: 1.5, sm: 2 }, mb: 1.5, ...sx }}>
       {(titulo || acciones) && (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.25, flexWrap: 'wrap' }}>
           {titulo && <Typography sx={{ fontWeight: 600, fontSize: 16, flex: 1, minWidth: 0 }}>{titulo}</Typography>}

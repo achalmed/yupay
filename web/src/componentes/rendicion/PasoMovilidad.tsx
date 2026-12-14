@@ -45,7 +45,8 @@ import ActividadesSemana from './ActividadesSemana'
 import CampoImporte from './CampoImporte'
 import { Seccion, Siguiente, type PropsPaso } from './paso'
 import PegarMovilidad from './PegarMovilidad'
-import { diaCorto, lineaTopes, siguienteTramo, soles, solesCorto, textoPlan, type Declarado, type PasoPlan, type Rendicion } from './modelo'
+import { diaCorto, lineaTopes, siguienteTramo, soles, solesCorto, textoPlan, type Declarado, type PasoPlan, type Rendicion, topeDjDelDia } from './modelo'
+import { FilaTope } from './Topes'
 
 type Edicion = { clase: 'movilidad' | 'otro'; x: Declarado | null; fecha: string; desde?: string }
 interface Lote { lote: string; texto: string; usuario: string; en: string | null; deshecho: boolean; es_deshacer: boolean; detalle: string[] }
@@ -275,12 +276,12 @@ export default function PasoMovilidad({ r, setR, recargar, avisar, ir, soloLectu
           <Seccion key={d.fecha} titulo={diaCorto(d.fecha)}
             acciones={
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                {!d.dj_ok && <Chip size="small" variant="outlined" label="Pasa el tope" sx={{ height: 22, color: PALETA.error, borderColor: PALETA.error }} />}
                 {!d.total_ok && d.dj_ok && <Chip size="small" variant="outlined" label="Pasa el viático" sx={{ height: 22, color: PALETA.error, borderColor: PALETA.error }} />}
-                <Typography variant="body2" sx={{ fontWeight: 700 }}>{soles(d.movilidad)}</Typography>
                 {editable && <IconButton size="small" aria-label="Opciones del día" onClick={(e) => setMenuDia({ ancla: e.currentTarget, fecha: d.fecha })}><MoreVertIcon fontSize="small" /></IconButton>}
               </Box>
             }>
+            {/* La declaración jurada del día frente a su tope: en tinta dentro, en rojo sobrio al pasarse (2026-12-13). */}
+            <Box sx={{ mb: 0.75 }}><FilaTope t={topeDjDelDia(d, liq.tope_dj)} sinRotulo /></Box>
             <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, mb: 0.5, flexWrap: 'wrap' }}>
               <Typography variant="caption" sx={{ color: distinta ? PALETA.avisoOscuro : 'text.secondary', flex: 1, minWidth: 0 }}>
                 {d.objetivo !== null ? `DJ del día fijada: ${solesCorto(d.objetivo)}.` : (d.explicacion || `Sugerida: ${solesCorto(d.sugerida)}.`)}
@@ -295,7 +296,7 @@ export default function PasoMovilidad({ r, setR, recargar, avisar, ir, soloLectu
                 sx={{ display: 'flex', width: '100%', gap: 1, alignItems: 'center', textAlign: 'left', py: 0.75, borderTop: '1px solid', borderColor: 'divider' }}>
                 <Typography variant="caption" sx={{ width: 42, flexShrink: 0, color: 'text.secondary' }}>{t.hora || '—'}</Typography>
                 <Typography variant="body2" sx={{ flex: 1, minWidth: 0 }}>{t.desde || '¿?'} → {t.hasta || '¿?'}</Typography>
-                <Typography variant="body2" sx={{ fontWeight: 600 }}>{soles(t.monto)}</Typography>
+                <Typography variant="body2" sx={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{soles(t.monto)}</Typography>
               </ButtonBase>
             ))}
             {del.length === 0 && <Typography variant="body2" color="text.secondary">Sin tramos.</Typography>}
@@ -311,7 +312,7 @@ export default function PasoMovilidad({ r, setR, recargar, avisar, ir, soloLectu
             sx={{ display: 'flex', width: '100%', gap: 1, textAlign: 'left', py: 0.75, borderTop: '1px solid', borderColor: 'divider' }}>
             <Typography variant="caption" sx={{ width: 70, flexShrink: 0, color: 'text.secondary' }}>{diaCorto(x.fecha)}</Typography>
             <Typography variant="body2" sx={{ flex: 1, minWidth: 0 }}>{x.concepto}</Typography>
-            <Typography variant="body2" sx={{ fontWeight: 600 }}>{soles(x.monto)}</Typography>
+            <Typography variant="body2" sx={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{soles(x.monto)}</Typography>
           </ButtonBase>
         ))}
       </Seccion>

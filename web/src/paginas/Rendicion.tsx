@@ -12,6 +12,10 @@
  * nombre. La movilidad es compartida en los dos modos. La calculadora (hoja inferior) está siempre a mano.
  *
  * Consulta: `?ver=<paso>`. Un texto del chat (`state.textoPegar`) abre el pegado en Comprobantes.
+ *
+ * 2026-12-13, el mosaico: la franja lleva el nombre de la comisión, de quién es, su estado y su plazo, con el anillo de
+ * las secciones validadas, la calculadora y eliminar a la derecha; las personas y el avance van en fichas con el radio
+ * común. Las cifras (una en tinta: el saldo) las pone cada paso con `CifrasRendicion`.
  */
 import { useCallback, useEffect, useState } from 'react'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
@@ -28,7 +32,6 @@ import CalculateOutlinedIcon from '@mui/icons-material/CalculateOutlined'
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
 import AddIcon from '@mui/icons-material/Add'
 import Button from '@mui/material/Button'
-import IconButton from '@mui/material/IconButton'
 import Tab from '@mui/material/Tab'
 import Tabs from '@mui/material/Tabs'
 import Tooltip from '@mui/material/Tooltip'
@@ -36,7 +39,7 @@ import { api, ErrorApi } from '@qillqa/tiqsi'
 import Calculadora from '../componentes/rendicion/Calculadora'
 import { confirmar } from '@qillqa/tiqsi'
 import { COLOR_ESTADO } from '../componentes/rendicion/estilo'
-import { PALETA } from '@qillqa/tiqsi'
+import { Anillo, BotonRedondo, FICHA_MENOR, FranjaTitulo, PALETA, entrada } from '@qillqa/tiqsi'
 import { Marco, type OpcionPagina } from '@qillqa/tiqsi'
 import PasoDatos from '../componentes/rendicion/PasoDatos'
 import PasoComprobantes from '../componentes/rendicion/PasoComprobantes'
@@ -46,7 +49,8 @@ import PasoDocumento from '../componentes/rendicion/PasoDocumento'
 import Avance from '../componentes/rendicion/Avance'
 import InicioRendicion, { tocaInicio } from '../componentes/rendicion/InicioRendicion'
 import type { PropsPaso, Paso } from '../componentes/rendicion/paso'
-import type { Rendicion as TRendicion } from '../componentes/rendicion/modelo'
+import { textoPlazo, type Rendicion as TRendicion } from '../componentes/rendicion/modelo'
+import { hoyIso } from '../componentes/rendicion/apoyo'
 
 const PASOS: Paso[] = ['datos', 'comprobantes', 'movilidad', 'revision', 'documento']
 
@@ -116,6 +120,7 @@ export default function Rendicion() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [idInicio])
   const titulo = r ? `${r.codigo} · ${r.semana?.codigo ?? 'Comisión'}` : 'Rendición'
+  const plazo = r ? textoPlazo(r.limite, hoyIso(), r.estado) : ''
 
   // Pestañas por persona de la comisión (modo encargado) y quienes aún no tienen la suya.
   const miembros = r?.comision.miembros ?? []
@@ -138,10 +143,38 @@ export default function Rendicion() {
     <Marco modulo="rendicion" titulo={titulo} volver="/rendiciones" opciones={opciones} fondo={PALETA.fondo}>
       {/* Revisión (la comparación) y Documento (el visor a la derecha) usan más ancho en escritorio. */}
       <Box sx={{ px: { xs: 1.5, sm: 2.5 }, py: { xs: 1.5, sm: 2.5 }, maxWidth: paso === 'documento' || paso === 'revision' ? 1400 : 1100, width: '100%', mx: 'auto' }}>
-        {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
-        {!r && !error && <LinearProgress />}
+        {error && <Alert severity="error" sx={{ mb: 2, borderRadius: '16px' }}>{error}</Alert>}
+        {!r && !error && <LinearProgress sx={{ borderRadius: 2 }} />}
+        {/* LA FRANJA: la comisión por su nombre, de quién es la rendición, su estado y su plazo; a la derecha, el anillo
+            de las secciones validadas, la calculadora y eliminar. El título no pasa de dos renglones. */}
+        {r && (
+          <FranjaTitulo
+            rotulo={<>{r.codigo} · <Box component="span" sx={{ color: r.estado === 'observada' ? PALETA.error : 'inherit' }}>{r.etiqueta_estado}</Box></>}
+            titulo={r.semana ? `${r.semana.codigo} · ${r.semana.tema}` : 'Comisión de servicio'}
+            contexto={
+              <>
+                De <Box component="b" sx={{ color: 'text.primary', fontWeight: 600 }}>{r.comisionado.nombre}</Box>{r.comisionado.cargo ? ` · ${r.comisionado.cargo}` : ''}
+                {r.creado_por && <> · la hace {r.creado_por}</>}
+                {plazo && <> · <Box component="span" sx={plazo.startsWith('Vencida') ? { color: PALETA.error, fontWeight: 600 } : undefined}>{plazo}</Box></>}
+              </>
+            }
+            sx={{ mb: 1.5, '& h2': { fontSize: { xs: 20, sm: 24, md: 28 }, letterSpacing: '-0.025em', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' } }}>
+            {r.avance?.total > 0 && (
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mr: 'auto' }} title={`${r.avance.validadas} de ${r.avance.total} secciones validadas`}>
+                <Anillo parte={r.avance.validadas / r.avance.total} tamano={44} grosor={5}>{r.avance.validadas}/{r.avance.total}</Anillo>
+                <Box sx={{ fontSize: 12, lineHeight: 1.25, color: 'text.secondary', maxWidth: 76 }}>secciones validadas</Box>
+              </Box>
+            )}
+            <BotonRedondo titulo="Calculadora" alPulsar={() => setCalc(true)}><CalculateOutlinedIcon /></BotonRedondo>
+            {/* Eliminar (2026-10-18, Edison: «la abrí para probar y no sé cómo borrarla»): solo un borrador,
+                o Administración; la API retira la fila y deja sus archivos en la carpeta. */}
+            {(r.estado === 'borrador' || r.puede_administrar) && (
+              <BotonRedondo titulo="Eliminar esta rendición" alPulsar={() => void eliminar()}><DeleteOutlineIcon /></BotonRedondo>
+            )}
+          </FranjaTitulo>
+        )}
         {r && conPestanas && (
-          <Box sx={{ display: 'flex', alignItems: 'center', mb: 1, borderBottom: '1px solid', borderColor: 'divider' }}>
+          <Box sx={{ ...FICHA_MENOR, display: 'flex', alignItems: 'center', mb: 1.5, px: 1, overflow: 'hidden', ...entrada(1) }}>
             <Tabs value={r.id} variant="scrollable" scrollButtons={false} sx={{ flex: 1, minWidth: 0 }}
               onChange={(_, v: number) => navegar(`/rendiciones/${v}?ver=${paso}`, { replace: true })}>
               {miembros.map((m) => (
@@ -165,27 +198,13 @@ export default function Rendicion() {
             ))}
           </Box>
         )}
-        {r?.estado === 'observada' && r.observacion && <Alert severity="warning" sx={{ mb: 1.5 }}>Observada: {r.observacion}. Subsánela en 72 horas (DI 37-2025-DF-DGA-CR, 7.9.3.2.2).</Alert>}
-        {soloLectura && <Alert severity="info" sx={{ mb: 1.5 }}>Presentada: para corregirla, Administración debe observarla.</Alert>}
-        {r && (
-          <Box sx={{ mb: 0.75, px: 0.5, fontSize: 13, color: 'text.secondary', display: 'flex', alignItems: 'center', gap: 1 }}>
-            <Box sx={{ flex: 1, minWidth: 0 }}>
-              De <Box component="b" sx={{ color: 'text.primary' }}>{r.comisionado.nombre}</Box>{r.comisionado.cargo ? ` · ${r.comisionado.cargo}` : ''}
-              {r.creado_por && <> · la hace {r.creado_por}</>}
-            </Box>
-            <Tooltip title="Calculadora">
-              <IconButton size="small" aria-label="Calculadora" onClick={() => setCalc(true)}><CalculateOutlinedIcon fontSize="small" /></IconButton>
-            </Tooltip>
-            {/* Eliminar (2026-10-18, Edison: «la abrí para probar y no sé cómo borrarla»): solo un borrador,
-                o Administración; la API retira la fila y deja sus archivos en la carpeta. */}
-            {(r.estado === 'borrador' || r.puede_administrar) && (
-              <Tooltip title="Eliminar esta rendición">
-                <IconButton size="small" aria-label="Eliminar esta rendición" onClick={() => void eliminar()}><DeleteOutlineIcon fontSize="small" /></IconButton>
-              </Tooltip>
-            )}
+        {r?.estado === 'observada' && r.observacion && <Alert severity="warning" sx={{ mb: 1.5, borderRadius: '16px' }}>Observada: {r.observacion}. Subsánela en 72 horas (DI 37-2025-DF-DGA-CR, 7.9.3.2.2).</Alert>}
+        {soloLectura && <Alert severity="info" sx={{ mb: 1.5, borderRadius: '16px' }}>Presentada: para corregirla, Administración debe observarla.</Alert>}
+        {r?.avance && (
+          <Box sx={{ ...FICHA_MENOR, px: { xs: 1, sm: 1.5 }, pt: 1.25, pb: 0.75, mb: 1.5, ...entrada(2), '& > *': { mb: 0 } }}>
+            <Avance avance={r.avance} actual={paso} ir={ir} />
           </Box>
         )}
-        {r?.avance && <Avance avance={r.avance} actual={paso} ir={ir} />}
         {r && PASOS.filter((p) => vistos.has(p)).map((p) => {
           const props: PropsPaso = { r, setR, recargar, avisar, ir, soloLectura }
           return (

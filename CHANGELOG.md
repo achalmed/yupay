@@ -6,6 +6,26 @@ estado: activo
 
 ## [Unreleased]
 
+- **Las rendiciones, con su composición propia** (2026-12-13, el lenguaje del Inicio de Qillqa). En la lista, «Por rendir»
+  va en tinta con lo recibido, lo rendido y lo vencido en barras, y abiertas, vencidas, por corregir y observadas en
+  teselas; cada rendición es una ficha con su avance. Dentro de una rendición, las cifras son teselas («Por revisar»,
+  en ámbar cuando hay algo) y el estado se lee en un punto con su nombre.
+
+- **Las cifras de la rendición filtran y los topes se ven en una barra** (2026-12-13). En Comprobantes, una fila de
+  cifras (recibido, rendido, saldo, en cuántos comprobantes, por revisar) cuenta hasta su valor; tocar «por revisar», un
+  rubro o el título de un día deja solo esas filas, con el filtro puesto a la vista (se quita de un toque) y su suma al
+  céntimo. Cada tope que el servidor ya calcula (viático por día y total, declaración jurada por día y su porcentaje)
+  lleva una barra fina en tinta que solo toma color al pasarse (`Topes.tsx`, `CifrasRendicion.tsx`; el cálculo, en
+  `modelo.ts`, con sus pruebas). Las filas responden al cursor, el importe va a la derecha con cifras tabulares y lo
+  observado se lee sin abrir. La lista de rendiciones gana una línea de contexto bajo el título y el avance de lo
+  rendido frente a lo recibido en cada tarjeta. Solo pantalla: la liquidación en Excel y los anexos no cambian.
+
+- **El PDF del comprobante recién elegido, con una sola barra** (2026-12-11, Edison). Antes de guardarlo se ve con el
+  visor del anfitrión (pieza `visor.Incrustado`: buscar, hoja, zoom, girar), igual que el ya guardado, y no con el lector
+  del navegador, que en Firefox y Zen añadía su propia barra. Sin anfitrión, lo de antes (`FormComprobante`).
+- **Las listas se abren al lado y se arrastran entre paneles** (2026-12-11, Edison: «revise los demás módulos»). Los accesos de la rendición a su informe y a su memorando
+  declaran su destino con `data-ruta`: en la vista dividida de Qillqa se arrastran a otro panel y, con los paneles
+  enlazados, se abren en el de al lado (el mecanismo, en `qillqa/frontend/src/entrePaneles.ts`).
 - **De dónde sale cada parámetro, en APA 7** (2026-11-16, Edison: «las fuentes deben ser estrictamente en sistema APA, en
   todo el sistema Qillqa y sus brazos»; qillqa/docs/decisiones.md §Toda fuente, en APA 7): en la pantalla de la rendición y
   en Parámetros del despacho, las normas se citan en el texto («según el artículo 1 del Decreto Supremo N.° 007-2013-EF

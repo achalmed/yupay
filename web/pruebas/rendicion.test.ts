@@ -204,3 +204,74 @@ test('revisión: comparar a los comisionados resalta lo que difiere', () => {
 test('la línea de los topes del ajuste', () => {
   assert.equal(lineaTopes({ tope_dj: 96, tope_diario: 320, pct_dj_max: 30 }), 'Nunca pasa los topes: S/ 96 por día, S/ 320 de viático, 30 % de lo recibido. Solo cambia los montos de los tramos.')
 })
+
+// --- Cifras que filtran y barras de tope (2026-12-13) -----------------------------------------------------
+import { avanceDinero, cifrasComprobantes, contextoRendiciones, desgloseComprobantes, filtrarComprobantes, lineasTope, sumaDe, textoFiltro, topeDelDia, topeDjDelDia, type Control, type DiaLiquidacion, type Liquidacion } from '../src/componentes/rendicion/modelo.ts'
+
+const compFila = (id: number, fecha: string, concepto: string, importe: number, numero = '1'): Comprobante =>
+  ({ id, orden: id, fecha, tipo: 'boleta', serie: 'B001', numero, ruc: '', proveedor: '', concepto, importe, archivo: '', nota: '', origen: '', documento: '' })
+
+test('cifras de los comprobantes: cada grupo suma lo que suman sus filas, al céntimo', () => {
+  const dias = ['2033-05-02', '2033-05-03']
+  const cs = [
+    compFila(1, '2033-05-02', 'desayuno', 12.1), compFila(2, '2033-05-02', 'almuerzo', 25.2), compFila(3, '2033-05-03', 'almuerzo', 30.3),
+    compFila(4, '2033-05-03', 'hospedaje', 120), compFila(5, '2033-05-03', 'pasaje_terrestre', 80.5), compFila(6, '2033-05-09', 'cena', 40.05),
+    compFila(7, '', '', 0, ''),   // una foto por completar: no cuenta
+  ]
+  const controles: Control[] = [{ codigo: 'x', nivel: 'aviso', texto: 'a', ref: 'comprobante:3' }, { codigo: 'y', nivel: 'error', texto: 'b', ref: 'comprobante:6' }, { codigo: 'z', nivel: 'error', texto: 'c', ref: 'comprobante:3' }]
+  const c = cifrasComprobantes(cs, dias, controles)
+  assert.equal(c.cuantos, 6)
+  assert.equal(c.total, 30815)
+  assert.equal(c.viatico + c.pasajes + c.otros + c.fuera, c.total)
+  assert.deepEqual([c.viatico, c.pasajes, c.otros, c.fuera], [18760, 8050, 0, 4005])
+  assert.deepEqual(c.revisar, { cuantos: 2, total: 7035 })
+  assert.equal(c.rubros.reduce((s, r) => s + r.total, 0), c.total)
+  assert.deepEqual(c.rubros.map((r) => [r.v, r.cuantos, r.total]), [['desayuno', 1, 1210], ['almuerzo', 2, 5550], ['cena', 1, 4005], ['hospedaje', 1, 12000], ['pasaje_terrestre', 1, 8050]])
+  // Cada filtro deja las filas que su cifra sumó.
+  for (const r of c.rubros) assert.equal(sumaDe(filtrarComprobantes(cs, { clase: 'concepto', valor: r.v }, controles)).total, r.total)
+  assert.equal(sumaDe(filtrarComprobantes(cs, { clase: 'revisar' }, controles)).total, c.revisar.total)
+  assert.equal(sumaDe(filtrarComprobantes(cs, { clase: 'dia', valor: '2033-05-03' }, controles)).texto, '3 comprobantes · S/ 230.80')
+  assert.equal(filtrarComprobantes(cs, null, controles).length, 7)
+  assert.equal(textoFiltro({ clase: 'concepto', valor: 'almuerzo' }), 'Almuerzo')
+  assert.match(desgloseComprobantes(c), /S\/ 187\.60 del viático · S\/ 80\.50 de pasajes · S\/ 40\.05 fuera/)
+})
+
+const diaLiq = (x: Partial<DiaLiquidacion>): DiaLiquidacion => ({
+  fecha: '2033-05-02', por_concepto: {}, subtotal_a: 0, movilidad: 0, otros_dj: 0, dj: 0, asignado: 320, reconocido: 0, exceso: 0, saldo: 320,
+  sugerida: 0, objetivo: null, dj_ok: true, total_ok: true, sin_exceso: true, ...x,
+})
+
+test('tope del día: comprobantes y DJ frente al viático; color solo al pasarse', () => {
+  const bien = topeDelDia(diaLiq({ subtotal_a: 160, dj: 80, reconocido: 240, saldo: 80 }))
+  assert.deepEqual([bien.usado, bien.tope, bien.fraccion, bien.segunda, bien.pasa, bien.nota], [240, 320, 0.5, 0.25, false, 'quedan S/ 80.00'])
+  const pasado = topeDelDia(diaLiq({ subtotal_a: 350, dj: 0, reconocido: 320, exceso: 30, saldo: 0, sin_exceso: false }))
+  assert.deepEqual([pasado.fraccion, pasado.segunda, pasado.pasa, pasado.nota], [1, 0, true, 'S/ 30.00 lo asume'])
+  const dj = topeDjDelDia(diaLiq({ dj: 110, dj_ok: false }), 96)
+  assert.deepEqual([dj.pasa, dj.nota, dj.fraccion], [true, 'pasa por S/ 14.00', 1])
+  assert.equal(topeDjDelDia(diaLiq({ dj: 60 }), 96).nota, 'quedan S/ 36.00')
+})
+
+test('topes de la rendición: viático, declaración jurada y pasajes', () => {
+  const l = {
+    dias: [], por_concepto: {}, tope_diario: 320, tope_dj: 96, pct_dj_max: 30, asignado: 1600, recibido: 1600, con_comprobante: 400, dj: 500,
+    movilidad: 500, otros_dj: 0, rendido: 900, reconocido: 900, exceso: 0, saldo: 700, saldo_por_dias: 700, pct_dj: 31.25, pct_dj_ok: false,
+    conforme: { dj: 'REVISAR', total: 'CONFORME', exceso: 'CONFORME' }, pasajes: { rendido: 80.5, recibido: 0, saldo: -80.5 }, otros: { rendido: 0, recibido: 0, saldo: 0 }, dj_en_letras: '',
+  } as Liquidacion
+  const t = lineasTope(l)
+  assert.deepEqual(t.map((x) => x.clave), ['viatico', 'dj', 'pasajes'])
+  assert.deepEqual([t[0].usado, t[0].tope, t[0].fraccion, t[0].segunda, t[0].pasa, t[0].nota], [900, 1600, 0.25, 0.3125, false, 'quedan S/ 700.00'])
+  // Un día pasó su viático, pero el total no: la barra sigue en tinta y solo la nota avisa.
+  const conExceso = lineasTope({ ...l, exceso: 25 })[0]
+  assert.deepEqual([conExceso.pasa, conExceso.atencion, conExceso.nota], [false, true, 'S/ 25.00 lo asume el comisionado'])
+  assert.deepEqual([t[1].tope, t[1].pasa, t[1].nota], [480, true, 'pasa por S/ 20.00 · 31.25 % de máx. 30 %'])
+  assert.deepEqual([t[2].tope, t[2].pasa, t[2].nota], [null, false, 'no se anotó lo recibido'])
+})
+
+test('la lista: línea de contexto y avance en dinero', () => {
+  const f = (estado: FilaLista['estado'], saldo: number) => ({ estado, saldo, recibido: 1600, reconocido: 1600 - saldo }) as FilaLista
+  assert.equal(contextoRendiciones([]), 'Aún no hay ninguna')
+  assert.equal(contextoRendiciones([f('borrador', 1121), f('observada', 1398.5), f('cerrada', 20)]), '3 rendiciones · 2 abiertas · S/ 2,519.50 por rendir')
+  assert.equal(contextoRendiciones([f('cerrada', 0)]), '1 rendición · ninguna abierta')
+  assert.equal(avanceDinero({ recibido: 1600, reconocido: 400 }), 0.25)
+  assert.equal(avanceDinero({ recibido: 0, reconocido: 0 }), 0)
+})

@@ -24,9 +24,11 @@ import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline'
 import { api } from '@qillqa/tiqsi'
 import { PALETA } from '@qillqa/tiqsi'
 import { COLOR_ESTADO, colorNivel } from './estilo'
-import { Dato, Seccion, Siguiente, type PropsPaso } from './paso'
+import { Seccion, Siguiente, type PropsPaso } from './paso'
+import CifrasRendicion from './CifrasRendicion'
+import Topes, { Barra, FilaTope } from './Topes'
 import CompararComision from './CompararComision'
-import { diaCorto, pasoDeControl, soles, textoPlazo, type Estado, type Rendicion } from './modelo'
+import { cifrasComprobantes, diaCorto, lineasTope, pasoDeControl, soles, textoPlazo, topeDelDia, type Estado, type Rendicion } from './modelo'
 import { hoyIso } from './apoyo'
 
 export default function PasoRevision({ r, setR, avisar, ir, soloLectura }: PropsPaso) {
@@ -62,15 +64,9 @@ export default function PasoRevision({ r, setR, avisar, ir, soloLectura }: Props
           <Chip label={r.etiqueta_estado} sx={{ bgcolor: `${COLOR_ESTADO[r.estado]}1A`, color: COLOR_ESTADO[r.estado], fontWeight: 600 }} />
           {plazo && <Typography variant="body2" sx={{ color: plazo.startsWith('Vencida') ? PALETA.error : 'text.secondary' }}>{plazo}</Typography>}
         </Box>
-        <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr 1fr', sm: 'repeat(4, 1fr)' } }}>
-          <Dato rotulo={r.parametros.recibido_viaticos?.origen === 'supuesto' ? 'Recibido (pendiente: supuesto)' : 'Recibido'}>{soles(liq.recibido)}</Dato>
-          <Dato rotulo="Rendido">{soles(liq.reconocido)}</Dato>
-          <Dato rotulo="Saldo a devolver" fuerte>{soles(liq.saldo)}</Dato>
-          <Dato rotulo={`DJ (máx. ${liq.pct_dj_max.toFixed(0)} %)`}>
-            <Box component="span" sx={{ color: liq.pct_dj_ok ? 'inherit' : PALETA.error }}>{liq.pct_dj.toFixed(2)} %</Box>
-          </Dato>
-        </Box>
-        {liq.exceso > 0 && <Typography variant="caption" sx={{ display: 'block', mt: 1, color: PALETA.avisoOscuro }}>Gasto sobre el viático que asume el comisionado: {soles(liq.exceso)}.</Typography>}
+        {/* Las mismas cifras que en Comprobantes (llegan contando) y los topes con su barra (2026-12-13). */}
+        <CifrasRendicion r={r} cifras={cifrasComprobantes(r.comprobantes, r.dias, r.controles)} />
+        <Box sx={{ maxWidth: 560 }}><Topes lineas={lineasTope(liq)} /></Box>
         {!soloLectura && (
           <Box sx={{ display: 'flex', gap: 1, mt: 1.5, flexWrap: 'wrap' }}>
             {(r.estado === 'borrador' || r.estado === 'observada') && (
@@ -118,13 +114,13 @@ export default function PasoRevision({ r, setR, avisar, ir, soloLectura }: Props
 
       <Seccion titulo="Liquidación por día">
         {ancha ? (
-          <Box component="table" sx={{ width: '100%', borderCollapse: 'collapse', fontSize: 14, '& td, & th': { borderBottom: '1px solid', borderColor: 'divider', px: 1, py: 0.6, textAlign: 'right' }, '& th': { color: 'text.secondary', fontWeight: 600 }, '& td:first-of-type, & th:first-of-type': { textAlign: 'left' } }}>
+          <Box component="table" sx={{ width: '100%', borderCollapse: 'collapse', fontSize: 14, fontVariantNumeric: 'tabular-nums', '& td, & th': { borderBottom: '1px solid', borderColor: 'divider', px: 1, py: 0.75, textAlign: 'right', whiteSpace: 'nowrap' }, '& th': { color: 'text.secondary', fontWeight: 600, fontSize: 12 }, '& td:first-of-type, & th:first-of-type': { textAlign: 'left' }, '& tbody tr': { transition: 'background-color 120ms' }, '& tbody tr:hover': { bgcolor: PALETA.velo }, '& tbody tr:last-of-type td': { borderBottom: 'none' } }}>
             <thead><tr><th>Día</th><th>Con comprobante</th><th>Decl. jurada</th><th>Asignado</th><th>Reconocido</th><th>Lo asume</th><th>Saldo</th><th>DJ ≤ tope</th><th>Día ≤ tope</th></tr></thead>
             <tbody>
               {liq.dias.map((d) => (
                 <tr key={d.fecha}>
-                  <td>{diaCorto(d.fecha)}</td><td>{soles(d.subtotal_a)}</td><td>{soles(d.dj)}</td><td>{soles(d.asignado)}</td><td>{soles(d.reconocido)}</td>
-                  <td>{d.exceso ? soles(d.exceso) : '—'}</td><td>{soles(d.saldo)}</td><td>{conforme(d.dj_ok)}</td><td>{conforme(d.total_ok)}</td>
+                  <td style={{ minWidth: 120 }}>{diaCorto(d.fecha)}<Box sx={{ mt: 0.5 }}><Barra {...topeDelDia(d)} alto={3} etiqueta={`${soles(topeDelDia(d).usado)} de ${soles(d.asignado)}`} /></Box></td><td>{soles(d.subtotal_a)}</td><td>{soles(d.dj)}</td><td>{soles(d.asignado)}</td><td>{soles(d.reconocido)}</td>
+                  <td>{d.exceso ? <Box component="span" sx={{ color: PALETA.error, fontWeight: 600 }}>{soles(d.exceso)}</Box> : <Box component="span" sx={{ color: 'text.disabled' }}>—</Box>}</td><td>{soles(d.saldo)}</td><td>{conforme(d.dj_ok)}</td><td>{conforme(d.total_ok)}</td>
                 </tr>
               ))}
               <tr>
@@ -137,13 +133,14 @@ export default function PasoRevision({ r, setR, avisar, ir, soloLectura }: Props
         ) : (
           <Box sx={{ display: 'grid', gap: 1 }}>
             {liq.dias.map((d) => (
-              <Box key={d.fecha} sx={{ p: 1, borderRadius: 1.5, bgcolor: PALETA.superficieTenue }}>
+              <Box key={d.fecha} sx={{ p: 1.25, borderRadius: 2, bgcolor: PALETA.superficieTenue }}>
                 <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1 }}>
                   <Typography variant="body2" sx={{ fontWeight: 600, flex: 1 }}>{diaCorto(d.fecha)}</Typography>
                   {d.dj_ok && d.total_ok ? conforme(true) : conforme(false)}
                 </Box>
-                <Typography variant="caption" color="text.secondary" component="div">
-                  Comprobantes {soles(d.subtotal_a)} · DJ {soles(d.dj)} · Reconocido {soles(d.reconocido)} · Saldo {soles(d.saldo)}{d.exceso ? ` · asume ${soles(d.exceso)}` : ''}
+                <Box sx={{ my: 0.5 }}><FilaTope t={topeDelDia(d)} sinRotulo /></Box>
+                <Typography variant="caption" color="text.secondary" component="div" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                  Comprobantes {soles(d.subtotal_a)} · DJ {soles(d.dj)} · Reconocido {soles(d.reconocido)}
                 </Typography>
               </Box>
             ))}

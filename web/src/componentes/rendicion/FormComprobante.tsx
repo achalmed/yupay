@@ -194,8 +194,14 @@ export default function FormComprobante({ r, comprobante, abierto, alCerrar, alG
           <VisorPdf ruta={`/api/rendiciones/${r.id}/comprobantes/${comprobante!.id}/archivo`} alto="100%" nombre={comprobante!.archivo.split('/').pop()} />
         </Box>
       ) : esPdfLocal ? (
-        <Box component="object" data={local} type="application/pdf" sx={{ width: '100%', height: '100%' }}>
-          <Typography variant="body2" sx={{ p: 2 }}>{archivo?.name}</Typography>
+        // El PDF recién elegido, con el visor de una sola barra del anfitrión (2026-12-11); sin él, el lector del navegador.
+        <Box sx={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column' }}>
+          <Pieza pieza="visor.Incrustado" url={local} nombre={archivo?.name || 'comprobante.pdf'} sx={{ border: 'none', borderRadius: 0 }}
+            respaldo={(
+              <Box component="object" data={local} type="application/pdf" sx={{ width: '100%', height: '100%' }}>
+                <Typography variant="body2" sx={{ p: 2 }}>{archivo?.name}</Typography>
+              </Box>
+            )} />
         </Box>
       ) : imagen ? (
         <Box component="img" src={imagen} alt="Comprobante" onClick={() => (ancha ? setZoom(!zoom) : verArchivo())}
@@ -336,8 +342,14 @@ export default function FormComprobante({ r, comprobante, abierto, alCerrar, alG
               <VisorPdf ruta={`/api/rendiciones/${r.id}/comprobantes/${comprobante!.id}/archivo`} alto="100%" nombre={comprobante!.archivo.split('/').pop()} />
             </Box>
           ) : esPdfLocal ? (
-            <Box component="object" data={local} type="application/pdf" sx={{ width: '100%', height: '100%' }}>
-              <Typography variant="body2" sx={{ p: 2 }}>{archivo?.name}</Typography>
+            // El PDF recién elegido, con el visor de una sola barra del anfitrión (2026-12-11); sin él, el lector del navegador.
+            <Box sx={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column' }}>
+              <Pieza pieza="visor.Incrustado" url={local} nombre={archivo?.name || 'comprobante.pdf'} sx={{ border: 'none', borderRadius: 0 }}
+                respaldo={(
+                  <Box component="object" data={local} type="application/pdf" sx={{ width: '100%', height: '100%' }}>
+                    <Typography variant="body2" sx={{ p: 2 }}>{archivo?.name}</Typography>
+                  </Box>
+                )} />
             </Box>
           ) : null)}
         </Box>

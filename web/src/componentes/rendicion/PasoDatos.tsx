@@ -161,7 +161,7 @@ export default function PasoDatos({ r, setR, avisar, ir, soloLectura }: PropsPas
             {r.semana ? (
               <>
                 <Chip label={`${r.semana.codigo} · ${r.semana.tema}`} sx={{ maxWidth: '100%' }} />
-                <Button size="small" endIcon={<OpenInNewIcon fontSize="small" />} onClick={() => navegar(`/informes/${r.semana!.id}`)}>Abrir</Button>
+                <Button size="small" endIcon={<OpenInNewIcon fontSize="small" />} data-ruta={`/informes/${r.semana!.id}`} onClick={() => navegar(`/informes/${r.semana!.id}`)}>Abrir</Button>
               </>
             ) : <Typography variant="body2">Sin semana (otra comisión de servicio)</Typography>}
           </Box>
@@ -170,7 +170,7 @@ export default function PasoDatos({ r, setR, avisar, ir, soloLectura }: PropsPas
             {r.memorando ? (
               <>
                 <Chip label={`${r.memorando.numero}${r.memorando.fecha ? ` · ${fechaCorta(r.memorando.fecha)}` : ''}`} sx={{ maxWidth: '100%' }} />
-                <Button size="small" endIcon={<OpenInNewIcon fontSize="small" />} onClick={() => navegar(`/documentos/${r.memorando!.id}`)}>Abrir</Button>
+                <Button size="small" endIcon={<OpenInNewIcon fontSize="small" />} data-ruta={`/documentos/${r.memorando!.id}`} onClick={() => navegar(`/documentos/${r.memorando!.id}`)}>Abrir</Button>
                 {!soloLectura && <Button size="small" color="inherit" onClick={() => void guardar({ quitar_memorando: true })}>Quitar</Button>}
               </>
             ) : (
